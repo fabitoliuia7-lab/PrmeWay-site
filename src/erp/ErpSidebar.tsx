@@ -12,7 +12,6 @@ import {
   GitCompare,
   BookOpen,
   FileSpreadsheet,
-  GraduationCap,
   X,
 } from 'lucide-react';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
@@ -68,10 +67,6 @@ export default function ErpSidebar({ mobileOpen, onCloseMobile }: ErpSidebarProp
     { name: 'Reconciliação Bancária', path: '/finance/reconciliation', icon: GitCompare },
     { name: 'Razão & Diário (GL)', path: '/finance/ledger', icon: BookOpen },
     { name: 'DRE, Balancete & Auditoria', path: '/finance/reports', icon: FileSpreadsheet },
-  ];
-
-  const trainingItems = [
-    { name: 'Mini-eBook (Guia ERP)', path: '/handbook', icon: GraduationCap },
   ];
 
   const isRouteActive = (itemPath: string) => {
@@ -158,32 +153,6 @@ export default function ErpSidebar({ mobileOpen, onCloseMobile }: ErpSidebarProp
             Contabilidade &amp; Tesouraria
           </div>
           {financeItems.map((item) => {
-            const Icon = item.icon;
-            const active = isRouteActive(item.path);
-            return (
-              <button
-                key={item.path}
-                type="button"
-                aria-current={active ? 'page' : undefined}
-                onClick={() => handleNavClick(item.path)}
-                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                  active
-                    ? 'bg-[#b94f22] text-white font-semibold'
-                    : 'text-slate-300 hover:text-white hover:bg-white/10'
-                }`}
-              >
-                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-slate-400'}`} />
-                <span className="truncate">{item.name}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="space-y-1">
-          <div className="px-2.5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
-            Formação &amp; Guia
-          </div>
-          {trainingItems.map((item) => {
             const Icon = item.icon;
             const active = isRouteActive(item.path);
             return (

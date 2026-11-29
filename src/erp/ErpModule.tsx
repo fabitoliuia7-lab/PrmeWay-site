@@ -9,7 +9,6 @@ import {
   ShoppingBag,
   LogOut,
   User as UserIcon,
-  BookOpen,
 } from 'lucide-react';
 import { ErpProvider, useErp } from './ErpContext';
 import ErpSidebar from './ErpSidebar';
@@ -27,7 +26,6 @@ import ApArView from './pages/finance/ApArView';
 import ReconciliationView from './pages/finance/ReconciliationView';
 import LedgerView from './pages/finance/LedgerView';
 import ReportsAndAuditView from './pages/finance/ReportsAndAuditView';
-import ErpHandbookView from './pages/ErpHandbookView';
 import { COMPANIES } from './finance/types';
 
 interface ErpModuleProps {
@@ -54,7 +52,6 @@ function getRouteLabel(route: string): string {
   if (route === '/finance/reconciliation') return 'Reconciliação Bancária';
   if (route === '/finance/ledger') return 'Razão & Diário Geral';
   if (route === '/finance/reports') return 'DRE, Balancete & Auditoria';
-  if (route === '/handbook') return 'Mini-eBook de Formação ERP';
   return 'ERP Unificado';
 }
 
@@ -106,9 +103,6 @@ function ErpRouteContent() {
   if (route === '/finance/reports') {
     return <ReportsAndAuditView />;
   }
-  if (route === '/handbook') {
-    return <ErpHandbookView />;
-  }
 
   return <Dashboard />;
 }
@@ -116,7 +110,6 @@ function ErpRouteContent() {
 function ErpWorkspaceShell() {
   const {
     route,
-    navigate,
     user,
     onOpenDebitNote,
     onOpenSourcing,
@@ -156,19 +149,6 @@ function ErpWorkspaceShell() {
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => navigate('/handbook')}
-              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                route === '/handbook'
-                  ? 'border-[#16263c] bg-[#16263c] text-white'
-                  : 'border-[#dfe3e6] bg-[#f7f7f3] hover:bg-slate-100 text-[#16263c]'
-              }`}
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span>Mini-eBook ERP</span>
-            </button>
-
             {onOpenDebitNote && (
               <button
                 type="button"
