@@ -385,6 +385,229 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "date", "status", "priority"]
+    },
+    "FinAccount": {
+      "title": "Finance Chart of Accounts Entry",
+      "description": "PGC-NIRF Mozambique general ledger account.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "code": { "type": "string", "maxLength": 24 },
+        "companyCode": { "type": "string", "enum": ["ALL", "PRIMEWAY"] },
+        "name": { "type": "string", "maxLength": 250 },
+        "accountType": { "type": "string", "enum": ["ASSET", "LIABILITY", "EQUITY", "REVENUE", "EXPENSE"] },
+        "normalBalance": { "type": "string", "enum": ["DEBIT", "CREDIT"] },
+        "cashFlowCategory": { "type": "string", "enum": ["OPERATING", "INVESTING", "FINANCING", "CASH"] },
+        "currency": { "type": "string", "maxLength": 10 },
+        "isReconcilable": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "code", "companyCode", "name", "accountType", "normalBalance", "cashFlowCategory", "currency", "isReconcilable", "isActive", "createdAt"]
+    },
+    "FinCostCenter": {
+      "title": "Finance Cost Center",
+      "description": "Departmental cost center for PrimeWay Invest e Logística.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "code": { "type": "string", "maxLength": 32 },
+        "companyCode": { "type": "string", "enum": ["PRIMEWAY"] },
+        "name": { "type": "string", "maxLength": 250 },
+        "department": { "type": "string", "maxLength": 150 },
+        "budgetLimit": { "type": "string", "maxLength": 32 },
+        "currency": { "type": "string", "maxLength": 10 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "code", "companyCode", "name", "department", "budgetLimit", "currency", "isActive", "createdAt"]
+    },
+    "FinBankAccount": {
+      "title": "Finance Corporate Bank Account",
+      "description": "Corporate bank account linked to a reconcilable GL account.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "companyCode": { "type": "string", "enum": ["PRIMEWAY"] },
+        "accountNumber": { "type": "string", "maxLength": 64 },
+        "bankName": { "type": "string", "maxLength": 200 },
+        "iban": { "type": "string", "maxLength": 64 },
+        "currency": { "type": "string", "maxLength": 10 },
+        "glAccountCode": { "type": "string", "maxLength": 24 },
+        "currentBalance": { "type": "string", "maxLength": 32 },
+        "lastReconciledAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "companyCode", "accountNumber", "bankName", "iban", "currency", "glAccountCode", "currentBalance", "createdAt"]
+    },
+    "FinPeriod": {
+      "title": "Finance Accounting Period",
+      "description": "Monthly fiscal period lock status per company.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "companyCode": { "type": "string", "enum": ["PRIMEWAY"] },
+        "periodCode": { "type": "string", "maxLength": 16 },
+        "startDate": { "type": "string", "maxLength": 32 },
+        "endDate": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["OPEN", "CLOSED", "LOCKED"] },
+        "closedBy": { "type": "string", "maxLength": 254 },
+        "closedAt": { "type": "string", "maxLength": 64 },
+        "closingChecksum": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "companyCode", "periodCode", "startDate", "endDate", "status"]
+    },
+    "FinJournalEntry": {
+      "title": "Finance Journal Entry",
+      "description": "Immutable double-entry general ledger journal header.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "companyCode": { "type": "string", "enum": ["PRIMEWAY"] },
+        "entryNumber": { "type": "string", "maxLength": 64 },
+        "postingDate": { "type": "string", "maxLength": 32 },
+        "periodCode": { "type": "string", "maxLength": 16 },
+        "description": { "type": "string", "maxLength": 500 },
+        "referenceDoc": { "type": "string", "maxLength": 128 },
+        "sourceModule": { "type": "string", "enum": ["MANUAL_GL", "AP_SETTLEMENT", "AR_SETTLEMENT", "BANK_RECON", "REVERSAL", "INVOICE_ACCRUAL"] },
+        "status": { "type": "string", "enum": ["POSTED", "REVERSED"] },
+        "baseCurrency": { "type": "string", "maxLength": 10 },
+        "transactionCurrency": { "type": "string", "maxLength": 10 },
+        "exchangeRate": { "type": "string", "maxLength": 32 },
+        "totalDebit": { "type": "string", "maxLength": 32 },
+        "totalCredit": { "type": "string", "maxLength": 32 },
+        "reversedFromId": { "type": "string", "maxLength": 128 },
+        "reversalEntryId": { "type": "string", "maxLength": 128 },
+        "idempotencyKey": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 254 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "companyCode", "entryNumber", "postingDate", "periodCode", "description", "referenceDoc", "sourceModule", "status", "baseCurrency", "transactionCurrency", "exchangeRate", "totalDebit", "totalCredit", "createdBy", "createdAt"]
+    },
+    "FinJournalLine": {
+      "title": "Finance Journal Entry Line",
+      "description": "Double-entry debit or credit line belonging to a journal entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "journalEntryId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "companyCode": { "type": "string", "enum": ["PRIMEWAY"] },
+        "lineNumber": { "type": "number" },
+        "accountCode": { "type": "string", "maxLength": 24 },
+        "costCenterCode": { "type": "string", "maxLength": 32 },
+        "description": { "type": "string", "maxLength": 500 },
+        "debitTx": { "type": "string", "maxLength": 32 },
+        "creditTx": { "type": "string", "maxLength": 32 },
+        "debitBase": { "type": "string", "maxLength": 32 },
+        "creditBase": { "type": "string", "maxLength": 32 },
+        "reconciled": { "type": "boolean" },
+        "bankStatementLineId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "journalEntryId", "companyCode", "lineNumber", "accountCode", "description", "debitTx", "creditTx", "debitBase", "creditBase", "reconciled", "createdAt"]
+    },
+    "FinPayable": {
+      "title": "Finance Accounts Payable Invoice",
+      "description": "Vendor bill tracked in AP with early discount and overdue interest terms.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "companyCode": { "type": "string", "enum": ["PRIMEWAY"] },
+        "invoiceNumber": { "type": "string", "maxLength": 128 },
+        "vendorName": { "type": "string", "maxLength": 250 },
+        "costCenterCode": { "type": "string", "maxLength": 32 },
+        "expenseAccountCode": { "type": "string", "maxLength": 24 },
+        "issueDate": { "type": "string", "maxLength": 32 },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "earlyDiscountDate": { "type": "string", "maxLength": 32 },
+        "earlyDiscountRate": { "type": "string", "maxLength": 32 },
+        "overduePenaltyRate": { "type": "string", "maxLength": 32 },
+        "dailyInterestRate": { "type": "string", "maxLength": 32 },
+        "currency": { "type": "string", "maxLength": 10 },
+        "exchangeRate": { "type": "string", "maxLength": 32 },
+        "originalAmount": { "type": "string", "maxLength": 32 },
+        "paidAmount": { "type": "string", "maxLength": 32 },
+        "discountTaken": { "type": "string", "maxLength": 32 },
+        "penaltyApplied": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["OPEN", "PARTIAL", "PAID", "CANCELLED"] },
+        "accrualJournalEntryId": { "type": "string", "maxLength": 128 },
+        "lastSettlementEntryId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "companyCode", "invoiceNumber", "vendorName", "costCenterCode", "expenseAccountCode", "issueDate", "dueDate", "earlyDiscountRate", "overduePenaltyRate", "dailyInterestRate", "currency", "exchangeRate", "originalAmount", "paidAmount", "discountTaken", "penaltyApplied", "status", "createdAt"]
+    },
+    "FinReceivable": {
+      "title": "Finance Accounts Receivable Invoice",
+      "description": "Customer invoice tracked in AR, optionally linked to a CRM client.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "companyCode": { "type": "string", "enum": ["PRIMEWAY"] },
+        "invoiceNumber": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 250 },
+        "crmClientId": { "type": "string", "maxLength": 128 },
+        "costCenterCode": { "type": "string", "maxLength": 32 },
+        "revenueAccountCode": { "type": "string", "maxLength": 24 },
+        "issueDate": { "type": "string", "maxLength": 32 },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "earlyDiscountDate": { "type": "string", "maxLength": 32 },
+        "earlyDiscountRate": { "type": "string", "maxLength": 32 },
+        "overduePenaltyRate": { "type": "string", "maxLength": 32 },
+        "dailyInterestRate": { "type": "string", "maxLength": 32 },
+        "currency": { "type": "string", "maxLength": 10 },
+        "exchangeRate": { "type": "string", "maxLength": 32 },
+        "originalAmount": { "type": "string", "maxLength": 32 },
+        "receivedAmount": { "type": "string", "maxLength": 32 },
+        "discountGiven": { "type": "string", "maxLength": 32 },
+        "penaltyCharged": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["OPEN", "PARTIAL", "PAID", "CANCELLED"] },
+        "accrualJournalEntryId": { "type": "string", "maxLength": 128 },
+        "lastSettlementEntryId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "companyCode", "invoiceNumber", "customerName", "costCenterCode", "revenueAccountCode", "issueDate", "dueDate", "earlyDiscountRate", "overduePenaltyRate", "dailyInterestRate", "currency", "exchangeRate", "originalAmount", "receivedAmount", "discountGiven", "penaltyCharged", "status", "createdAt"]
+    },
+    "FinBankLine": {
+      "title": "Finance Bank Statement Line",
+      "description": "Imported OFX/CSV bank statement movement for treasury reconciliation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "companyCode": { "type": "string", "enum": ["PRIMEWAY"] },
+        "bankAccountId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "externalFitId": { "type": "string", "maxLength": 128 },
+        "transactionDate": { "type": "string", "maxLength": 32 },
+        "description": { "type": "string", "maxLength": 500 },
+        "referenceCode": { "type": "string", "maxLength": 128 },
+        "amount": { "type": "string", "maxLength": 32 },
+        "currency": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["UNMATCHED", "MATCHED", "RECONCILED"] },
+        "matchedJournalLineId": { "type": "string", "maxLength": 128 },
+        "matchConfidence": { "type": "number" },
+        "matchReason": { "type": "string", "maxLength": 500 },
+        "importedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "companyCode", "bankAccountId", "externalFitId", "transactionDate", "description", "amount", "currency", "status", "importedAt"]
+    },
+    "FinAuditLog": {
+      "title": "Finance Audit Log Entry",
+      "description": "Immutable SHA-256 hash-chained audit trail record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "companyCode": { "type": "string", "enum": ["PRIMEWAY"] },
+        "entityTable": { "type": "string", "maxLength": 64 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 64 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 254 },
+        "idempotencyKey": { "type": "string", "maxLength": 128 },
+        "previousState": { "type": "string", "maxLength": 4000 },
+        "newState": { "type": "string", "maxLength": 4000 },
+        "checksum": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "companyCode", "entityTable", "entityId", "action", "actorUid", "actorEmail", "newState", "checksum", "createdAt"]
     }
   },
   "firestore": {
@@ -467,6 +690,46 @@
     "/tasks/{taskId}": {
       "schema": "ErpTask",
       "description": "ERP team follow-up tasks and agenda."
+    },
+    "/fin_accounts/{accountId}": {
+      "schema": "FinAccount",
+      "description": "PGC-NIRF general ledger chart of accounts."
+    },
+    "/fin_cost_centers/{costCenterId}": {
+      "schema": "FinCostCenter",
+      "description": "Company cost centers and departmental budgets."
+    },
+    "/fin_bank_accounts/{bankAccountId}": {
+      "schema": "FinBankAccount",
+      "description": "Corporate bank accounts per entity."
+    },
+    "/fin_periods/{periodId}": {
+      "schema": "FinPeriod",
+      "description": "Fiscal period lock controls."
+    },
+    "/fin_journal_entries/{entryId}": {
+      "schema": "FinJournalEntry",
+      "description": "Double-entry journal entry headers."
+    },
+    "/fin_journal_lines/{lineId}": {
+      "schema": "FinJournalLine",
+      "description": "Double-entry journal entry lines."
+    },
+    "/fin_payables/{payableId}": {
+      "schema": "FinPayable",
+      "description": "Accounts payable vendor invoices."
+    },
+    "/fin_receivables/{receivableId}": {
+      "schema": "FinReceivable",
+      "description": "Accounts receivable customer invoices."
+    },
+    "/fin_bank_lines/{lineId}": {
+      "schema": "FinBankLine",
+      "description": "Imported OFX/CSV bank statement lines."
+    },
+    "/fin_audit_logs/{logId}": {
+      "schema": "FinAuditLog",
+      "description": "Immutable SHA-256 hash-chained audit logs."
     }
   }
 }

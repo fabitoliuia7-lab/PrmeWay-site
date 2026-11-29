@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '../../firebase';
-import { Users, ShoppingBag, FolderKanban, Calendar, Clock } from 'lucide-react';
+import { Users, ShoppingBag, FolderKanban, Calendar, Clock, Landmark, ArrowRight } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
 import { ErpOperationType, logErpFirestoreError, useErp } from '../ErpContext';
+import { formatCurrencyDisplay } from '../finance/types';
 
 export default function Dashboard() {
-  const { navigate } = useErp();
+  const { navigate, financeSnapshot } = useErp();
   const [stats, setStats] = useState({
     totalClients: 0,
     totalSales: 0,
@@ -106,13 +107,34 @@ export default function Dashboard() {
 
   return (
     <div className="flex flex-col gap-6 w-full">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#3e83b8] block mb-1">
             Painel Executivo
           </span>
           <h1 className="font-heading text-2xl font-bold text-[#16263c]">Visão Geral</h1>
         </div>
+
+        <button
+          type="button"
+          onClick={() => navigate('/finance')}
+          className="inline-flex items-center gap-3 px-4 py-2.5 bg-white border border-[#dfe3e6] hover:border-[#16263c]/50 rounded-lg text-left transition-colors cursor-pointer"
+        >
+          <div className="w-9 h-9 rounded-md bg-[#16263c] text-white flex items-center justify-center shrink-0">
+            <Landmark className="w-4 h-4" />
+          </div>
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Contabilidade &amp; Tesouraria ({financeSnapshot?.company.shortName || 'PGC-NIRF'})
+            </div>
+            <div className="text-xs font-bold text-[#16263c] tabular-nums">
+              {financeSnapshot
+                ? `Caixa: ${formatCurrencyDisplay(financeSnapshot.reports.cashFlowStatement.totalEndingCash, 'MZN')} · DRE: ${formatCurrencyDisplay(financeSnapshot.reports.accrualIncomeStatement.netIncome, 'MZN')}`
+                : 'Abrir Painel Financeiro, AP/AR & Diário Geral'}
+            </div>
+          </div>
+          <ArrowRight className="w-4 h-4 text-[#b94f22] shrink-0" />
+        </button>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

@@ -482,6 +482,246 @@ service cloud.firestore {
     }
 
     // ===============================================================
+    // Finance / Verity-Ledger Domain Validators (Admin-Only)
+    // ===============================================================
+
+    function isValidMoneyStr(val) {
+      return val is string && val.size() > 0 && val.size() <= 32 && val.matches("^-?[0-9]+(\\.[0-9]{1,8})?$");
+    }
+
+    function isValidFinAccount(data) {
+      return data.keys().hasAll(['id', 'code', 'companyCode', 'name', 'accountType', 'normalBalance', 'cashFlowCategory', 'currency', 'isReconcilable', 'isActive', 'createdAt']) &&
+             data.keys().hasOnly(['id', 'code', 'companyCode', 'name', 'accountType', 'normalBalance', 'cashFlowCategory', 'currency', 'isReconcilable', 'isActive', 'createdAt']) &&
+             isValidId(data.id) &&
+             data.code is string && data.code.size() > 0 && data.code.size() <= 24 &&
+             data.companyCode in ['ALL', 'PRIMEWAY'] &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 250 &&
+             data.accountType in ['ASSET', 'LIABILITY', 'EQUITY', 'REVENUE', 'EXPENSE'] &&
+             data.normalBalance in ['DEBIT', 'CREDIT'] &&
+             data.cashFlowCategory in ['OPERATING', 'INVESTING', 'FINANCING', 'CASH'] &&
+             data.currency is string && data.currency.size() > 0 && data.currency.size() <= 10 &&
+             data.isReconcilable is bool &&
+             data.isActive is bool &&
+             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
+    }
+
+    function isValidFinCostCenter(data) {
+      return data.keys().hasAll(['id', 'code', 'companyCode', 'name', 'department', 'budgetLimit', 'currency', 'isActive', 'createdAt']) &&
+             data.keys().hasOnly(['id', 'code', 'companyCode', 'name', 'department', 'budgetLimit', 'currency', 'isActive', 'createdAt']) &&
+             isValidId(data.id) &&
+             data.code is string && data.code.size() > 0 && data.code.size() <= 32 &&
+             data.companyCode in ['PRIMEWAY'] &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 250 &&
+             data.department is string && data.department.size() > 0 && data.department.size() <= 150 &&
+             isValidMoneyStr(data.budgetLimit) &&
+             data.currency is string && data.currency.size() > 0 && data.currency.size() <= 10 &&
+             data.isActive is bool &&
+             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
+    }
+
+    function isValidFinBankAccount(data) {
+      return data.keys().hasAll(['id', 'companyCode', 'accountNumber', 'bankName', 'iban', 'currency', 'glAccountCode', 'currentBalance', 'createdAt']) &&
+             data.keys().hasOnly(['id', 'companyCode', 'accountNumber', 'bankName', 'iban', 'currency', 'glAccountCode', 'currentBalance', 'lastReconciledAt', 'createdAt']) &&
+             isValidId(data.id) &&
+             data.companyCode in ['PRIMEWAY'] &&
+             data.accountNumber is string && data.accountNumber.size() > 0 && data.accountNumber.size() <= 64 &&
+             data.bankName is string && data.bankName.size() > 0 && data.bankName.size() <= 200 &&
+             data.iban is string && data.iban.size() > 0 && data.iban.size() <= 64 &&
+             data.currency is string && data.currency.size() > 0 && data.currency.size() <= 10 &&
+             data.glAccountCode is string && data.glAccountCode.size() > 0 && data.glAccountCode.size() <= 24 &&
+             isValidMoneyStr(data.currentBalance) &&
+             (!data.keys().hasAny(['lastReconciledAt']) || data.lastReconciledAt == null || (data.lastReconciledAt is string && data.lastReconciledAt.size() <= 64)) &&
+             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
+    }
+
+    function isValidFinPeriod(data) {
+      return data.keys().hasAll(['id', 'companyCode', 'periodCode', 'startDate', 'endDate', 'status']) &&
+             data.keys().hasOnly(['id', 'companyCode', 'periodCode', 'startDate', 'endDate', 'status', 'closedBy', 'closedAt', 'closingChecksum']) &&
+             isValidId(data.id) &&
+             data.companyCode in ['PRIMEWAY'] &&
+             data.periodCode is string && data.periodCode.size() > 0 && data.periodCode.size() <= 16 &&
+             data.startDate is string && data.startDate.size() > 0 && data.startDate.size() <= 32 &&
+             data.endDate is string && data.endDate.size() > 0 && data.endDate.size() <= 32 &&
+             data.status in ['OPEN', 'CLOSED', 'LOCKED'] &&
+             (!data.keys().hasAny(['closedBy']) || data.closedBy == null || (data.closedBy is string && data.closedBy.size() <= 254)) &&
+             (!data.keys().hasAny(['closedAt']) || data.closedAt == null || (data.closedAt is string && data.closedAt.size() <= 64)) &&
+             (!data.keys().hasAny(['closingChecksum']) || data.closingChecksum == null || (data.closingChecksum is string && data.closingChecksum.size() <= 128));
+    }
+
+    function isValidFinJournalEntry(data) {
+      return data.keys().hasAll(['id', 'companyCode', 'entryNumber', 'postingDate', 'periodCode', 'description', 'referenceDoc', 'sourceModule', 'status', 'baseCurrency', 'transactionCurrency', 'exchangeRate', 'totalDebit', 'totalCredit', 'createdBy', 'createdAt']) &&
+             data.keys().hasOnly([
+               'id', 'companyCode', 'entryNumber', 'postingDate', 'periodCode', 'description',
+               'referenceDoc', 'sourceModule', 'status', 'baseCurrency', 'transactionCurrency',
+               'exchangeRate', 'totalDebit', 'totalCredit', 'reversedFromId', 'reversalEntryId',
+               'idempotencyKey', 'createdBy', 'createdAt'
+             ]) &&
+             isValidId(data.id) &&
+             data.companyCode in ['PRIMEWAY'] &&
+             data.entryNumber is string && data.entryNumber.size() > 0 && data.entryNumber.size() <= 64 &&
+             data.postingDate is string && data.postingDate.size() > 0 && data.postingDate.size() <= 32 &&
+             data.periodCode is string && data.periodCode.size() > 0 && data.periodCode.size() <= 16 &&
+             data.description is string && data.description.size() > 0 && data.description.size() <= 500 &&
+             data.referenceDoc is string && data.referenceDoc.size() > 0 && data.referenceDoc.size() <= 128 &&
+             data.sourceModule in ['MANUAL_GL', 'AP_SETTLEMENT', 'AR_SETTLEMENT', 'BANK_RECON', 'REVERSAL', 'INVOICE_ACCRUAL'] &&
+             data.status in ['POSTED', 'REVERSED'] &&
+             data.baseCurrency is string && data.baseCurrency.size() > 0 && data.baseCurrency.size() <= 10 &&
+             data.transactionCurrency is string && data.transactionCurrency.size() > 0 && data.transactionCurrency.size() <= 10 &&
+             isValidMoneyStr(data.exchangeRate) &&
+             isValidMoneyStr(data.totalDebit) &&
+             isValidMoneyStr(data.totalCredit) &&
+             (!data.keys().hasAny(['reversedFromId']) || data.reversedFromId == null || (data.reversedFromId is string && data.reversedFromId.size() <= 128)) &&
+             (!data.keys().hasAny(['reversalEntryId']) || data.reversalEntryId == null || (data.reversalEntryId is string && data.reversalEntryId.size() <= 128)) &&
+             (!data.keys().hasAny(['idempotencyKey']) || data.idempotencyKey == null || (data.idempotencyKey is string && data.idempotencyKey.size() <= 128)) &&
+             data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 254 &&
+             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
+    }
+
+    function isValidFinJournalLine(data) {
+      return data.keys().hasAll(['id', 'journalEntryId', 'companyCode', 'lineNumber', 'accountCode', 'description', 'debitTx', 'creditTx', 'debitBase', 'creditBase', 'reconciled', 'createdAt']) &&
+             data.keys().hasOnly([
+               'id', 'journalEntryId', 'companyCode', 'lineNumber', 'accountCode', 'costCenterCode',
+               'description', 'debitTx', 'creditTx', 'debitBase', 'creditBase',
+               'reconciled', 'bankStatementLineId', 'createdAt'
+             ]) &&
+             isValidId(data.id) &&
+             isValidId(data.journalEntryId) &&
+             data.companyCode in ['PRIMEWAY'] &&
+             data.lineNumber is number && data.lineNumber >= 1 &&
+             data.accountCode is string && data.accountCode.size() > 0 && data.accountCode.size() <= 24 &&
+             (!data.keys().hasAny(['costCenterCode']) || data.costCenterCode == null || (data.costCenterCode is string && data.costCenterCode.size() <= 32)) &&
+             data.description is string && data.description.size() > 0 && data.description.size() <= 500 &&
+             isValidMoneyStr(data.debitTx) &&
+             isValidMoneyStr(data.creditTx) &&
+             isValidMoneyStr(data.debitBase) &&
+             isValidMoneyStr(data.creditBase) &&
+             data.reconciled is bool &&
+             (!data.keys().hasAny(['bankStatementLineId']) || data.bankStatementLineId == null || (data.bankStatementLineId is string && data.bankStatementLineId.size() <= 128)) &&
+             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
+    }
+
+    function isValidFinPayable(data) {
+      return data.keys().hasAll([
+               'id', 'companyCode', 'invoiceNumber', 'vendorName', 'costCenterCode',
+               'expenseAccountCode', 'issueDate', 'dueDate', 'earlyDiscountRate',
+               'overduePenaltyRate', 'dailyInterestRate', 'currency', 'exchangeRate',
+               'originalAmount', 'paidAmount', 'discountTaken', 'penaltyApplied', 'status', 'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'companyCode', 'invoiceNumber', 'vendorName', 'costCenterCode',
+               'expenseAccountCode', 'issueDate', 'dueDate', 'earlyDiscountDate', 'earlyDiscountRate',
+               'overduePenaltyRate', 'dailyInterestRate', 'currency', 'exchangeRate',
+               'originalAmount', 'paidAmount', 'discountTaken', 'penaltyApplied', 'status',
+               'accrualJournalEntryId', 'lastSettlementEntryId', 'createdAt'
+             ]) &&
+             isValidId(data.id) &&
+             data.companyCode in ['PRIMEWAY'] &&
+             data.invoiceNumber is string && data.invoiceNumber.size() > 0 && data.invoiceNumber.size() <= 128 &&
+             data.vendorName is string && data.vendorName.size() > 0 && data.vendorName.size() <= 250 &&
+             data.costCenterCode is string && data.costCenterCode.size() > 0 && data.costCenterCode.size() <= 32 &&
+             data.expenseAccountCode is string && data.expenseAccountCode.size() > 0 && data.expenseAccountCode.size() <= 24 &&
+             data.issueDate is string && data.issueDate.size() > 0 && data.issueDate.size() <= 32 &&
+             data.dueDate is string && data.dueDate.size() > 0 && data.dueDate.size() <= 32 &&
+             (!data.keys().hasAny(['earlyDiscountDate']) || data.earlyDiscountDate == null || (data.earlyDiscountDate is string && data.earlyDiscountDate.size() <= 32)) &&
+             isValidMoneyStr(data.earlyDiscountRate) &&
+             isValidMoneyStr(data.overduePenaltyRate) &&
+             isValidMoneyStr(data.dailyInterestRate) &&
+             data.currency is string && data.currency.size() > 0 && data.currency.size() <= 10 &&
+             isValidMoneyStr(data.exchangeRate) &&
+             isValidMoneyStr(data.originalAmount) &&
+             isValidMoneyStr(data.paidAmount) &&
+             isValidMoneyStr(data.discountTaken) &&
+             isValidMoneyStr(data.penaltyApplied) &&
+             data.status in ['OPEN', 'PARTIAL', 'PAID', 'CANCELLED'] &&
+             (!data.keys().hasAny(['accrualJournalEntryId']) || data.accrualJournalEntryId == null || (data.accrualJournalEntryId is string && data.accrualJournalEntryId.size() <= 128)) &&
+             (!data.keys().hasAny(['lastSettlementEntryId']) || data.lastSettlementEntryId == null || (data.lastSettlementEntryId is string && data.lastSettlementEntryId.size() <= 128)) &&
+             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
+    }
+
+    function isValidFinReceivable(data) {
+      return data.keys().hasAll([
+               'id', 'companyCode', 'invoiceNumber', 'customerName', 'costCenterCode',
+               'revenueAccountCode', 'issueDate', 'dueDate', 'earlyDiscountRate',
+               'overduePenaltyRate', 'dailyInterestRate', 'currency', 'exchangeRate',
+               'originalAmount', 'receivedAmount', 'discountGiven', 'penaltyCharged', 'status', 'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'companyCode', 'invoiceNumber', 'customerName', 'crmClientId', 'costCenterCode',
+               'revenueAccountCode', 'issueDate', 'dueDate', 'earlyDiscountDate', 'earlyDiscountRate',
+               'overduePenaltyRate', 'dailyInterestRate', 'currency', 'exchangeRate',
+               'originalAmount', 'receivedAmount', 'discountGiven', 'penaltyCharged', 'status',
+               'accrualJournalEntryId', 'lastSettlementEntryId', 'createdAt'
+             ]) &&
+             isValidId(data.id) &&
+             data.companyCode in ['PRIMEWAY'] &&
+             data.invoiceNumber is string && data.invoiceNumber.size() > 0 && data.invoiceNumber.size() <= 128 &&
+             data.customerName is string && data.customerName.size() > 0 && data.customerName.size() <= 250 &&
+             (!data.keys().hasAny(['crmClientId']) || data.crmClientId == null || (data.crmClientId is string && data.crmClientId.size() <= 128)) &&
+             data.costCenterCode is string && data.costCenterCode.size() > 0 && data.costCenterCode.size() <= 32 &&
+             data.revenueAccountCode is string && data.revenueAccountCode.size() > 0 && data.revenueAccountCode.size() <= 24 &&
+             data.issueDate is string && data.issueDate.size() > 0 && data.issueDate.size() <= 32 &&
+             data.dueDate is string && data.dueDate.size() > 0 && data.dueDate.size() <= 32 &&
+             (!data.keys().hasAny(['earlyDiscountDate']) || data.earlyDiscountDate == null || (data.earlyDiscountDate is string && data.earlyDiscountDate.size() <= 32)) &&
+             isValidMoneyStr(data.earlyDiscountRate) &&
+             isValidMoneyStr(data.overduePenaltyRate) &&
+             isValidMoneyStr(data.dailyInterestRate) &&
+             data.currency is string && data.currency.size() > 0 && data.currency.size() <= 10 &&
+             isValidMoneyStr(data.exchangeRate) &&
+             isValidMoneyStr(data.originalAmount) &&
+             isValidMoneyStr(data.receivedAmount) &&
+             isValidMoneyStr(data.discountGiven) &&
+             isValidMoneyStr(data.penaltyCharged) &&
+             data.status in ['OPEN', 'PARTIAL', 'PAID', 'CANCELLED'] &&
+             (!data.keys().hasAny(['accrualJournalEntryId']) || data.accrualJournalEntryId == null || (data.accrualJournalEntryId is string && data.accrualJournalEntryId.size() <= 128)) &&
+             (!data.keys().hasAny(['lastSettlementEntryId']) || data.lastSettlementEntryId == null || (data.lastSettlementEntryId is string && data.lastSettlementEntryId.size() <= 128)) &&
+             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
+    }
+
+    function isValidFinBankLine(data) {
+      return data.keys().hasAll(['id', 'companyCode', 'bankAccountId', 'externalFitId', 'transactionDate', 'description', 'amount', 'currency', 'status', 'importedAt']) &&
+             data.keys().hasOnly([
+               'id', 'companyCode', 'bankAccountId', 'externalFitId', 'transactionDate',
+               'description', 'referenceCode', 'amount', 'currency', 'status',
+               'matchedJournalLineId', 'matchConfidence', 'matchReason', 'importedAt'
+             ]) &&
+             isValidId(data.id) &&
+             data.companyCode in ['PRIMEWAY'] &&
+             isValidId(data.bankAccountId) &&
+             data.externalFitId is string && data.externalFitId.size() > 0 && data.externalFitId.size() <= 128 &&
+             data.transactionDate is string && data.transactionDate.size() > 0 && data.transactionDate.size() <= 32 &&
+             data.description is string && data.description.size() > 0 && data.description.size() <= 500 &&
+             (!data.keys().hasAny(['referenceCode']) || data.referenceCode == null || (data.referenceCode is string && data.referenceCode.size() <= 128)) &&
+             isValidMoneyStr(data.amount) &&
+             data.currency is string && data.currency.size() > 0 && data.currency.size() <= 10 &&
+             data.status in ['UNMATCHED', 'MATCHED', 'RECONCILED'] &&
+             (!data.keys().hasAny(['matchedJournalLineId']) || data.matchedJournalLineId == null || (data.matchedJournalLineId is string && data.matchedJournalLineId.size() <= 128)) &&
+             (!data.keys().hasAny(['matchConfidence']) || (data.matchConfidence is number && data.matchConfidence >= 0 && data.matchConfidence <= 100)) &&
+             (!data.keys().hasAny(['matchReason']) || data.matchReason == null || (data.matchReason is string && data.matchReason.size() <= 500)) &&
+             data.importedAt is string && data.importedAt.size() > 0 && data.importedAt.size() <= 64;
+    }
+
+    function isValidFinAuditLog(data) {
+      return data.keys().hasAll(['id', 'companyCode', 'entityTable', 'entityId', 'action', 'actorUid', 'actorEmail', 'newState', 'checksum', 'createdAt']) &&
+             data.keys().hasOnly([
+               'id', 'companyCode', 'entityTable', 'entityId', 'action',
+               'actorUid', 'actorEmail', 'idempotencyKey', 'previousState',
+               'newState', 'checksum', 'createdAt'
+             ]) &&
+             isValidId(data.id) &&
+             data.companyCode in ['PRIMEWAY'] &&
+             data.entityTable is string && data.entityTable.size() > 0 && data.entityTable.size() <= 64 &&
+             data.entityId is string && data.entityId.size() > 0 && data.entityId.size() <= 128 &&
+             data.action is string && data.action.size() > 0 && data.action.size() <= 64 &&
+             data.actorUid is string && data.actorUid.size() > 0 && data.actorUid.size() <= 128 &&
+             data.actorEmail is string && data.actorEmail.size() > 0 && data.actorEmail.size() <= 254 &&
+             (!data.keys().hasAny(['idempotencyKey']) || data.idempotencyKey == null || (data.idempotencyKey is string && data.idempotencyKey.size() <= 128)) &&
+             (!data.keys().hasAny(['previousState']) || data.previousState == null || (data.previousState is string && data.previousState.size() <= 4000)) &&
+             data.newState is string && data.newState.size() > 0 && data.newState.size() <= 4000 &&
+             data.checksum is string && data.checksum.size() > 0 && data.checksum.size() <= 128 &&
+             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
+    }
+
+    // ===============================================================
     // Match Rules
     // ===============================================================
 
@@ -675,6 +915,124 @@ service cloud.firestore {
       allow update: if isValidId(taskId) && isAdmin() && isValidErpTask(incoming()) &&
                        (!existing().keys().hasAny(['createdAt']) || incoming().createdAt == existing().createdAt);
       allow delete: if isValidId(taskId) && isAdmin();
+    }
+
+    // ===============================================================
+    // Finance / Verity-Ledger Collections (Admin-Only)
+    // ===============================================================
+
+    match /fin_accounts/{accountId} {
+      allow get: if isValidId(accountId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(accountId) && isAdmin() && isValidFinAccount(incoming()) &&
+                       incoming().id == accountId;
+      allow update: if isValidId(accountId) && isAdmin() && isValidFinAccount(incoming()) &&
+                       incoming().id == existing().id &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(accountId) && isAdmin();
+    }
+
+    match /fin_cost_centers/{costCenterId} {
+      allow get: if isValidId(costCenterId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(costCenterId) && isAdmin() && isValidFinCostCenter(incoming()) &&
+                       incoming().id == costCenterId;
+      allow update: if isValidId(costCenterId) && isAdmin() && isValidFinCostCenter(incoming()) &&
+                       incoming().id == existing().id &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(costCenterId) && isAdmin();
+    }
+
+    match /fin_bank_accounts/{bankAccountId} {
+      allow get: if isValidId(bankAccountId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(bankAccountId) && isAdmin() && isValidFinBankAccount(incoming()) &&
+                       incoming().id == bankAccountId;
+      allow update: if isValidId(bankAccountId) && isAdmin() && isValidFinBankAccount(incoming()) &&
+                       incoming().id == existing().id &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(bankAccountId) && isAdmin();
+    }
+
+    match /fin_periods/{periodId} {
+      allow get: if isValidId(periodId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(periodId) && isAdmin() && isValidFinPeriod(incoming()) &&
+                       incoming().id == periodId;
+      allow update: if isValidId(periodId) && isAdmin() && isValidFinPeriod(incoming()) &&
+                       incoming().id == existing().id &&
+                       incoming().companyCode == existing().companyCode &&
+                       incoming().periodCode == existing().periodCode;
+      allow delete: if isValidId(periodId) && isAdmin();
+    }
+
+    match /fin_journal_entries/{entryId} {
+      allow get: if isValidId(entryId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(entryId) && isAdmin() && isValidFinJournalEntry(incoming()) &&
+                       incoming().id == entryId;
+      allow update: if isValidId(entryId) && isAdmin() && isValidFinJournalEntry(incoming()) &&
+                       incoming().id == existing().id &&
+                       incoming().companyCode == existing().companyCode &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(entryId) && isAdmin();
+    }
+
+    match /fin_journal_lines/{lineId} {
+      allow get: if isValidId(lineId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(lineId) && isAdmin() && isValidFinJournalLine(incoming()) &&
+                       incoming().id == lineId;
+      allow update: if isValidId(lineId) && isAdmin() && isValidFinJournalLine(incoming()) &&
+                       incoming().id == existing().id &&
+                       incoming().journalEntryId == existing().journalEntryId &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(lineId) && isAdmin();
+    }
+
+    match /fin_payables/{payableId} {
+      allow get: if isValidId(payableId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(payableId) && isAdmin() && isValidFinPayable(incoming()) &&
+                       incoming().id == payableId;
+      allow update: if isValidId(payableId) && isAdmin() && isValidFinPayable(incoming()) &&
+                       incoming().id == existing().id &&
+                       incoming().companyCode == existing().companyCode &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(payableId) && isAdmin();
+    }
+
+    match /fin_receivables/{receivableId} {
+      allow get: if isValidId(receivableId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(receivableId) && isAdmin() && isValidFinReceivable(incoming()) &&
+                       incoming().id == receivableId;
+      allow update: if isValidId(receivableId) && isAdmin() && isValidFinReceivable(incoming()) &&
+                       incoming().id == existing().id &&
+                       incoming().companyCode == existing().companyCode &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(receivableId) && isAdmin();
+    }
+
+    match /fin_bank_lines/{lineId} {
+      allow get: if isValidId(lineId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(lineId) && isAdmin() && isValidFinBankLine(incoming()) &&
+                       incoming().id == lineId;
+      allow update: if isValidId(lineId) && isAdmin() && isValidFinBankLine(incoming()) &&
+                       incoming().id == existing().id &&
+                       incoming().companyCode == existing().companyCode &&
+                       incoming().importedAt == existing().importedAt;
+      allow delete: if isValidId(lineId) && isAdmin();
+    }
+
+    match /fin_audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isAdmin() && isValidFinAuditLog(incoming()) &&
+                       incoming().id == logId;
+      allow update: if false;
+      allow delete: if isValidId(logId) && isAdmin();
     }
   }
 }

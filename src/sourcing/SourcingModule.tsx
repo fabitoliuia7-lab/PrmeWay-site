@@ -461,42 +461,63 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
 
   return (
     <div className="pw-sourcing min-h-screen bg-slate-50/50 pb-20">
-      {/* Sourcing Top Navigation Bar */}
-      <div className="bg-[#1A284F] text-white border-b border-slate-700/60 sticky top-0 z-30 shadow-md">
+      {/* Sourcing Sub-Toolbar (CorporateHeader remains active above) */}
+      <div className="bg-[#16263c] text-white border-b border-slate-700/60 sticky top-0 z-30 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16 gap-3">
-            {/* Left: Back to Calculator + Brand */}
-            <div className="flex items-center gap-4">
+          <div className="flex items-center justify-between gap-3 py-2">
+            <div className="flex items-center gap-2 min-w-0 flex-1 overflow-x-auto scrollbar-none text-xs font-medium">
               <button
+                type="button"
                 onClick={onBackToCalculator}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold uppercase tracking-wider transition-all cursor-pointer backdrop-blur-sm"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 title="Voltar para a Calculadora Principal"
               >
-                <ArrowLeft size={15} />
-                Calculadora
+                <ArrowLeft size={14} />
+                <span>Calculadora</span>
               </button>
 
-              <div className="h-6 w-[1px] bg-slate-700/60 hidden sm:block" />
+              <div className="h-5 w-px bg-white/15 shrink-0 mx-1" />
 
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-corp-orange flex items-center justify-center text-white shadow-sm font-black text-xs">
-                  PW
-                </div>
-                <div>
-                  <div className="font-heading font-extrabold text-sm sm:text-base leading-none tracking-tight flex items-center gap-1.5">
-                    Sourcing
-                  </div>
-                </div>
-              </div>
+              {navItems.map(item => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      if (item.id !== 'comparacao') setCompareOrderId(undefined);
+                    }}
+                    className={`flex items-center gap-2 px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-[#b94f22] text-white font-semibold shadow-sm'
+                        : 'text-slate-300 hover:text-white hover:bg-white/10'
+                    }`}
+                  >
+                    <Icon size={14} className={isActive ? 'text-white' : 'text-slate-400'} />
+                    <span>{item.label}</span>
+                    {item.count !== undefined && (
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold leading-none ${
+                          isActive ? 'bg-white/20 text-white' : 'bg-slate-800 text-slate-300'
+                        }`}
+                      >
+                        {item.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
-            {/* Right: Cloud Persistence Indicator */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center shrink-0">
               {isAdmin ? (
                 <button
                   type="button"
                   onClick={() => void syncFromCloud()}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                     cloudStatus === 'error'
                       ? 'bg-red-500/20 text-red-200 border border-red-400/40'
                       : cloudStatus === 'loading' || cloudStatus === 'saving'
@@ -512,56 +533,23 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
                   ) : (
                     <Cloud size={12} />
                   )}
-                  <span className="hidden sm:inline">
+                  <span className="hidden md:inline">
                     {cloudStatus === 'loading'
-                      ? 'A carregar nuvem...'
+                      ? 'A carregar...'
                       : cloudStatus === 'saving'
-                        ? 'A guardar na nuvem...'
+                        ? 'A guardar...'
                         : cloudStatus === 'error'
-                          ? 'Erro na nuvem (Tentar novamente)'
-                          : 'Sincronizado na nuvem'}
+                          ? 'Erro nuvem'
+                          : 'Sincronizado'}
                   </span>
                 </button>
               ) : (
-                <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white/10 text-slate-200">
+                <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-white/10 text-slate-200 whitespace-nowrap">
                   <Lock size={12} />
-                  <span className="hidden sm:inline">Modo demonstração local</span>
+                  <span className="hidden md:inline">Modo local</span>
                 </span>
               )}
             </div>
-          </div>
-
-          {/* Sub Navigation Tabs */}
-          <div className="flex items-center gap-1 overflow-x-auto py-2.5 scrollbar-none border-t border-slate-700/40 text-xs font-medium">
-            {navItems.map(item => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  aria-current={isActive ? 'page' : undefined}
-                  onClick={() => {
-                    setActiveTab(item.id);
-                    if (item.id !== 'comparacao') setCompareOrderId(undefined);
-                  }}
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg whitespace-nowrap transition-all cursor-pointer ${
-                    isActive 
-                      ? 'bg-corp-orange text-white font-bold shadow-sm' 
-                      : 'text-slate-300 hover:text-white hover:bg-white/10'
-                  }`}
-                >
-                  <Icon size={14} className={isActive ? 'text-white' : 'text-slate-400'} />
-                  <span>{item.label}</span>
-                  {item.count !== undefined && (
-                    <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold ${
-                      isActive ? 'bg-white/20 text-white' : 'bg-slate-800 text-slate-400'
-                    }`}>
-                      {item.count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
           </div>
         </div>
       </div>

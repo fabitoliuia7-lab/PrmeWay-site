@@ -2297,21 +2297,23 @@ function AppContent() {
         </a>
       )}
 
-      <CorporateHeader
-        activeView={activeView}
-        onNavigate={navigateTo}
-        isAuthReady={isAuthReady}
-        user={user}
-        isAdmin={isAdmin}
-        quoteCount={savedQuotes.length}
-        onLogin={() => handleOpenAuth('login')}
-        onProfile={() => setIsProfileModalOpen(true)}
-        onHistory={() => setShowHistory(true)}
-        onLogout={handleLogout}
-        onSupplierCheck={() => setShowFraudCheck(true)}
-        onOpenDebitNote={preencherDebitNoteComCotacao}
-        onOpenErp={() => navigateTo('erp')}
-      />
+      {activeView !== 'erp' && (
+        <CorporateHeader
+          activeView={activeView}
+          onNavigate={navigateTo}
+          isAuthReady={isAuthReady}
+          user={user}
+          isAdmin={isAdmin}
+          quoteCount={savedQuotes.length}
+          onLogin={() => handleOpenAuth('login')}
+          onProfile={() => setIsProfileModalOpen(true)}
+          onHistory={() => setShowHistory(true)}
+          onLogout={handleLogout}
+          onSupplierCheck={() => setShowFraudCheck(true)}
+          onOpenDebitNote={preencherDebitNoteComCotacao}
+          onOpenErp={() => navigateTo('erp')}
+        />
+      )}
 
       {activeView === 'erp' ? (
         <ErpModule
@@ -2320,6 +2322,10 @@ function AppContent() {
           user={user}
           onExitErp={() => navigateTo('landing')}
           onOpenLogin={() => setIsAuthModalOpen(true)}
+          onOpenDebitNote={preencherDebitNoteComCotacao}
+          onOpenSourcing={() => navigateTo('sourcing')}
+          onOpenProfile={() => setIsProfileModalOpen(true)}
+          onLogout={handleLogout}
         />
       ) : activeView === 'sourcing' ? (
         <SourcingModule
