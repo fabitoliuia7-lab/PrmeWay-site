@@ -10,7 +10,7 @@ import {
   LogOut,
   User as UserIcon,
 } from 'lucide-react';
-import { ErpProvider, useErp } from './ErpContext';
+import { DebitNotePrefill, ErpProvider, useErp } from './ErpContext';
 import ErpSidebar from './ErpSidebar';
 import Dashboard from './pages/Dashboard';
 import ClientsList from './pages/ClientsList';
@@ -34,7 +34,7 @@ interface ErpModuleProps {
   user: User | null;
   onExitErp: () => void;
   onOpenLogin?: () => void;
-  onOpenDebitNote?: () => void;
+  onOpenDebitNote?: (prefill?: DebitNotePrefill) => void;
   onOpenSourcing?: () => void;
   onOpenProfile?: () => void;
   onLogout?: () => void;
@@ -152,7 +152,7 @@ function ErpWorkspaceShell() {
             {onOpenDebitNote && (
               <button
                 type="button"
-                onClick={onOpenDebitNote}
+                onClick={() => onOpenDebitNote()}
                 className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#dfe3e6] bg-white hover:bg-[#f7f7f3] text-xs font-semibold text-[#16263c] whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <FileText className="w-3.5 h-3.5 text-[#b94f22]" />

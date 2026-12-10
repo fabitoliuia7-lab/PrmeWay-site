@@ -12,6 +12,7 @@ import { collection, getDocs } from 'firebase/firestore';
 import { db } from '../../../firebase';
 import { useErp } from '../../ErpContext';
 import {
+  DebitNoteRecord,
   PayableInvoiceItem,
   ReceivableInvoiceItem,
   formatCurrencyDisplay,
@@ -23,6 +24,7 @@ import {
   deleteInvoiceCommand,
   settleInvoiceCommand,
 } from '../../finance/firestoreLedgerRepo';
+import DebitNoteImportPicker from './DebitNoteImportPicker';
 
 export default function ApArView() {
   const { user, activeCompany, financeSnapshot, refreshFinanceSnapshot } = useErp();
@@ -34,6 +36,7 @@ export default function ApArView() {
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [counterpartyName, setCounterpartyName] = useState('');
   const [selectedCrmClientId, setSelectedCrmClientId] = useState<string | null>(null);
+  const [selectedDebitNote, setSelectedDebitNote] = useState<DebitNoteRecord | null>(null);
   const [crmClients, setCrmClients] = useState<Array<{ id: string; name: string }>>([]);
   const [glAccountCode, setGlAccountCode] = useState('4010');
   const [costCenterCode, setCostCenterCode] = useState('');
@@ -91,6 +94,7 @@ export default function ApArView() {
     setGlAccountCode(ledgerMode === 'AR' ? '4010' : '5100');
     setSelectedId(null);
     setConfirmDeleteId(null);
+    setSelectedDebitNote(null);
   }, [ledgerMode, activeCompany]);
 
   const invoices = useMemo(() => {
@@ -179,7 +183,10 @@ export default function ApArView() {
         kind: ledgerMode,
         invoiceNumber,
         counterpartyName,
-        crmClientId: matchedCrm?.id || null,
+        crmClientId: ledgerMode === 'AR' ? selectedDebitNote?.crmClientId || matchedCrm?.id || null : null,
+        debitNoteId: ledgerMode === 'AR' ? selectedDebitNote?.id || null : null,
+        allowDuplicateDebitNote:
+          ledgerMode === 'AR' && Boolean(selectedDebitNote && selectedDebitNote.paymentType !== 'NORMAL'),
         costCenterCode: costCenterCode || costCenters[0]?.code || 'CC-PW-100',
         glAccountCode,
         issueDate,
@@ -202,6 +209,7 @@ export default function ApArView() {
       setInvoiceNumber('');
       setCounterpartyName('');
       setSelectedCrmClientId(null);
+      setSelectedDebitNote(null);
       setOriginalAmount('');
       setShowCreateForm(false);
       await refreshFinanceSnapshot();
@@ -327,9 +335,37 @@ export default function ApArView() {
         <section className="bg-white border border-[#dfe3e6] rounded-lg p-5 space-y-4">
           <h2 className="font-heading text-sm font-bold text-[#16263c] border-b border-[#dfe3e6] pb-3">
             {ledgerMode === 'AR'
-              ? 'Emitir Factura a Cliente (AR · Integração CRM)'
+              ? 'Emitir Factura a Cliente (AR · Integração CRM & Nota de Débito)'
               : 'Registar Factura de Fornecedor (AP)'}
           </h2>
+          {ledgerMode === 'AR' && (
+            <DebitNoteImportPicker
+              accountsReceivable={financeSnapshot.accountsReceivable}
+              selectedDebitNote={selectedDebitNote}
+              onSelectDebitNote={(dn) => {
+                setSelectedDebitNote(dn);
+                const clientLabel = (dn.clientInfo || '').trim();
+                setCounterpartyName(clientLabel);
+                const matchedCrm = crmClients.find(
+                  (c) =>
+                    (dn.crmClientId && c.id === dn.crmClientId) ||
+                    c.name.toLowerCase() === clientLabel.toLowerCase()
+                );
+                setSelectedCrmClientId(dn.crmClientId || matchedCrm?.id || null);
+                const cleanIdCode = (dn.idCode || '').trim();
+                setInvoiceNumber(
+                  cleanIdCode
+                    ? cleanIdCode.toUpperCase().startsWith('ND-')
+                      ? cleanIdCode
+                      : `ND-${cleanIdCode}`
+                    : `ND-${dn.id.slice(0, 6).toUpperCase()}`
+                );
+                setOriginalAmount(dn.totalMZN > 0 ? dn.totalMZN.toFixed(2) : '');
+                setGlAccountCode('4010');
+              }}
+              onClearDebitNote={() => setSelectedDebitNote(null)}
+            />
+          )}
           <form onSubmit={handleCreateInvoice} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
             <div>
               <label className="block font-semibold text-slate-700 mb-1">

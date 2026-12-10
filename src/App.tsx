@@ -57,6 +57,13 @@ import {
 } from './contentorTypes';
 import { calculateContentores } from './contentorCalculation';
 import { ContentorFclSection } from './ContentorFclSection';
+import {
+  AgentPrincipalAccountingSection,
+  AccountingMode,
+  PrincipalTaxBase,
+  SimulatorAccountingBreakdown,
+  computeAccountingSummary,
+} from './components/AgentPrincipalAccountingSection';
 import './components/simulator-ui.css';
 import { ContentorProformaPrint } from './ContentorProformaPrint';
 import { motion, AnimatePresence } from 'motion/react';
@@ -79,6 +86,8 @@ import {
   doc,
   getDocFromServer,
   getDoc,
+  getDocs,
+  limit,
   setDoc,
   updateDoc,
   arrayUnion
@@ -90,6 +99,7 @@ import { jsPDF } from 'jspdf';
 import { logoBase64 } from './logoBase64';
 import { SourcingModule } from './sourcing/SourcingModule';
 import { ErpModule } from './erp/ErpModule';
+import type { DebitNotePrefill } from './erp/ErpContext';
 import { AuthModal, AuthTab } from './AuthModal';
 import { UserProfileModal } from './UserProfileModal';
 import { CorporateHeader } from './corporate/CorporateHeader';
@@ -636,6 +646,25 @@ function AppContent() {
   // Mode & Vehicle States
   const [calcMode, setCalcMode] = useState<'geral' | 'veiculos' | 'contentor'>('geral');
   const [importType, setImportType] = useState<'grupagem' | 'oficial'>('grupagem'); // NOVO: Tipo de importação
+  const [accountingMode, setAccountingMode] = useState<AccountingMode>('agent');
+  const [accountingTaxRate, setAccountingTaxRate] = useState<number | string>(16);
+  const [principalTaxBase, setPrincipalTaxBase] = useState<PrincipalTaxBase>('revenue');
+  const [syncAccountingCosts, setSyncAccountingCosts] = useState(true);
+  const [manualAccountingCosts, setManualAccountingCosts] = useState<{
+    goods: number | string;
+    freight: number | string;
+    customs: number | string;
+    serviceFee: number | string;
+    salePrice: number | string;
+  }>({ goods: '', freight: '', customs: '', serviceFee: '', salePrice: '' });
+  const [syncClientFunds, setSyncClientFunds] = useState(true);
+  const [manualClientFunds, setManualClientFunds] = useState<number | string>('');
+  const [paidAccountingStages, setPaidAccountingStages] = useState({
+    goods: true,
+    freight: true,
+    customs: true,
+  });
+  const [customPaymentsMade, setCustomPaymentsMade] = useState<number | string>('');
   const [veiculosList, setVeiculosList] = useState<VeiculoItem[]>(() => [createCleanVeiculoItem()]);
   const [activeVeiculoId, setActiveVeiculoId] = useState<string>('');
 
@@ -754,6 +783,8 @@ function AppContent() {
   const [debitSaveStatus, setDebitSaveStatus] = useState<'idle' | 'saved' | 'error'>('idle');
   const [debitSaveMessage, setDebitSaveMessage] = useState<string | null>(null);
   const [showDebitPreview, setShowDebitPreview] = useState(false);
+  const [crmClientsForDebit, setCrmClientsForDebit] = useState<Array<{ id: string; name: string; company?: string }>>([]);
+  const [debitLinkedReceivable, setDebitLinkedReceivable] = useState<{ invoiceNumber: string; status: string } | null>(null);
   interface DebitItem {
     id: string;
     orderNumber: string;
@@ -767,6 +798,7 @@ function AppContent() {
 
   const [debitNoteForm, setDebitNoteForm] = useState({
     clientInfo: '',
+    crmClientId: '',
     operatorInfo: '',
     idCode: '',
     origin: 'China', // or South Africa
@@ -786,6 +818,45 @@ function AppContent() {
       unitType: 'KG'
     }
   ]);
+
+  useEffect(() => {
+    if (!showDebitNoteModal || !isAdmin || !user) return;
+    getDocs(query(collection(db, 'clients'), limit(200)))
+      .then((snap) => {
+        const list = snap.docs
+          .map((d) => ({
+            id: d.id,
+            name: String(d.data().name || '').trim(),
+            company: d.data().company ? String(d.data().company).trim() : undefined,
+          }))
+          .filter((c) => c.name.length > 0 || (c.company && c.company.length > 0))
+          .sort((a, b) => (a.name || a.company || '').localeCompare(b.name || b.company || ''));
+        setCrmClientsForDebit(list);
+      })
+      .catch(() => {});
+  }, [showDebitNoteModal, isAdmin, user]);
+
+  useEffect(() => {
+    if (!showDebitNoteModal || !isAdmin || !editingDebitId) {
+      setDebitLinkedReceivable(null);
+      return;
+    }
+    getDocs(query(collection(db, 'fin_receivables'), where('debitNoteId', '==', editingDebitId)))
+      .then((snap) => {
+        const active = snap.docs
+          .map((d) => d.data() as { invoiceNumber?: string; status?: string })
+          .find((inv) => inv.status !== 'CANCELLED');
+        if (active?.invoiceNumber) {
+          setDebitLinkedReceivable({
+            invoiceNumber: active.invoiceNumber,
+            status: active.status || 'OPEN',
+          });
+        } else {
+          setDebitLinkedReceivable(null);
+        }
+      })
+      .catch(() => setDebitLinkedReceivable(null));
+  }, [showDebitNoteModal, isAdmin, editingDebitId]);
 
   const compressImage = (file: File): Promise<string> => {
     return new Promise((resolve, reject) => {
@@ -1223,6 +1294,8 @@ function AppContent() {
         calcularRevenda,
         margemLucro,
         custosAdicionais,
+        accountingMode,
+        accountingTaxRate,
         produtos: produtos.map(p => ({
           descricao: p.descricao,
           imageUrl: p.imageUrl || '',
@@ -1768,7 +1841,114 @@ function AppContent() {
       totalFinal,
       couponCodeApplied: activeCoupon?.code
     };
-  }, [produtos, taxaProcessamento, comissaoServicos, taxaLevantamento, tipoTransporte, taxasAduaneiras, freteInternacional, taxaEnvioLocal, calcularRevenda, margemLucro, custosAdicionais, moeda, taxaCambio, aplicarMargemSeguranca, destinoEntrega, taxaEntregaCBM, destinoRodoviario, activeCoupon, calcMode, veiculoResults, contentorResults, importType]);
+  }, [produtos, taxaProcessamento, comissaoServicos, taxaLevantamento, tipoTransporte, taxasAduaneiras, freteInternacional, taxaEnvioLocal, calcularRevenda, margemLucro, custosAdicionais, moeda, taxaCambio, aplicarMargemSeguranca, destinoEntrega, taxaEntregaCBM, destinoRodoviario, activeCoupon, calcMode, veiculoResults, contentorResults, importType, honorariosAgenciamento, taxasPortuarias]);
+
+  const accountingSimBreakdown = useMemo((): SimulatorAccountingBreakdown => {
+    const isMzn = moeda === 'MZN';
+    if (calcMode === 'contentor') {
+      const cambio = contentorResults.cambio || 64;
+      const factor = isMzn ? 1 : 1 / cambio;
+      const goodsCost = isMzn ? contentorResults.totalFobUsd * cambio : contentorResults.totalFobUsd;
+      const freightInsuranceCost = isMzn
+        ? (contentorResults.totalFreteUsd + contentorResults.totalSeguroUsd) * cambio
+        : contentorResults.totalFreteUsd + contentorResults.totalSeguroUsd;
+      const customsLocalCost =
+        (contentorResults.totalAlfandegaMzn +
+          contentorResults.totalPortoTerminalMzn +
+          contentorResults.totalLinhaNavegacaoMzn +
+          contentorResults.totalDespachanteMzn +
+          contentorResults.totalDocumentacaoMzn +
+          contentorResults.totalTransporteInlandMzn) *
+        factor;
+      const serviceFee = contentorResults.totalHonorariosPrimewayMzn * factor;
+      return {
+        goodsCost,
+        freightInsuranceCost,
+        customsLocalCost,
+        serviceFee,
+        clientTotalPrice: Math.max(0, results.totalFinal),
+      };
+    }
+
+    if (calcMode === 'veiculos') {
+      const cambio = veiculoResults.cambio || 64;
+      const factor = isMzn ? 1 : 1 / cambio;
+      const goodsCost = isMzn ? veiculoResults.fobUsd * cambio : veiculoResults.fobUsd;
+      const freightInsuranceCost = isMzn
+        ? veiculoResults.freteSeguroUsd * cambio
+        : veiculoResults.freteSeguroUsd;
+      const customsLocalCost =
+        (veiculoResults.totalImpostosMzn + veiculoResults.totalDespesasLocaisPortuariasMzn) * factor;
+      const serviceFee = veiculoResults.comissaoMzn * factor;
+      return {
+        goodsCost,
+        freightInsuranceCost,
+        customsLocalCost,
+        serviceFee,
+        clientTotalPrice: Math.max(0, results.totalFinal),
+      };
+    }
+
+    const agenciamentoFee = importType === 'oficial' ? (Number(honorariosAgenciamento) || 0) : 0;
+    const extraLocal = calcularRevenda ? (Number(custosAdicionais) || 0) : 0;
+    return {
+      goodsCost: results.subtotalProdutos,
+      freightInsuranceCost: results.valorFreteInt,
+      customsLocalCost: results.valorDespacho + results.valorEnvioLocal + results.taxaLevantamento + extraLocal,
+      serviceFee: results.valorTaxaProc + results.valorComissao + agenciamentoFee,
+      clientTotalPrice: Math.max(0, results.totalFinal),
+    };
+  }, [
+    moeda,
+    calcMode,
+    contentorResults,
+    veiculoResults,
+    results,
+    importType,
+    honorariosAgenciamento,
+    calcularRevenda,
+    custosAdicionais,
+  ]);
+
+  const accountingSummary = useMemo(
+    () =>
+      computeAccountingSummary({
+        accountingMode,
+        simBreakdown: accountingSimBreakdown,
+        syncCostsFromSim: syncAccountingCosts,
+        manualCosts: manualAccountingCosts,
+        syncFundsWithTotal: syncClientFunds,
+        manualClientFunds,
+        paidStages: paidAccountingStages,
+        customPaymentsMade,
+        taxRatePerc: accountingTaxRate,
+        principalTaxBase,
+      }),
+    [
+      accountingMode,
+      accountingSimBreakdown,
+      syncAccountingCosts,
+      manualAccountingCosts,
+      syncClientFunds,
+      manualClientFunds,
+      paidAccountingStages,
+      customPaymentsMade,
+      accountingTaxRate,
+      principalTaxBase,
+    ]
+  );
+
+  const resetAccountingState = () => {
+    setAccountingMode('agent');
+    setAccountingTaxRate(16);
+    setPrincipalTaxBase('revenue');
+    setSyncAccountingCosts(true);
+    setManualAccountingCosts({ goods: '', freight: '', customs: '', serviceFee: '', salePrice: '' });
+    setSyncClientFunds(true);
+    setManualClientFunds('');
+    setPaidAccountingStages({ goods: true, freight: true, customs: true });
+    setCustomPaymentsMade('');
+  };
 
   // --- Handlers ---
 
@@ -1863,6 +2043,7 @@ function AppContent() {
       setActiveCoupon(null);
       setCouponInput('');
       setCouponMessage(null);
+      resetAccountingState();
     }
   };
 
@@ -1938,11 +2119,40 @@ function AppContent() {
     setFraudResult(null);
   };
 
-  const preencherDebitNoteComCotacao = () => {
+  const preencherDebitNoteComCotacao = (prefill?: DebitNotePrefill) => {
     setEditingDebitId(null);
+    setDebitLinkedReceivable(null);
     setDebitSaveStatus('idle');
     setDebitSaveMessage(null);
     setShowDebitPreview(false);
+
+    if (prefill && (prefill.crmClientId || prefill.clientName)) {
+      setDebitNoteForm({
+        clientInfo: prefill.clientName || '',
+        crmClientId: prefill.crmClientId || '',
+        operatorInfo: user?.displayName || 'PrimeWay Operator',
+        idCode: prefill.idCode || `PW-${quoteRefCode}`,
+        origin: 'China',
+        shipMode: 'SEA',
+        priceType: 'FREIGHT_AND_DUTY',
+        paymentType: 'NORMAL',
+      });
+      setDebitItems([
+        {
+          id: Date.now().toString(),
+          orderNumber: 'PEDIDO-1',
+          cargoDescription: '',
+          pkgs: 1,
+          actualAmount: '',
+          chargeableAmount: '',
+          unitPrice: '21450',
+          unitType: 'CBM',
+        },
+      ]);
+      setShowDebitNoteModal(true);
+      return;
+    }
+
     if (aliquotasContentorPendentes) {
       alert('Confirme as alíquotas em falta nos contentores antes de emitir o documento.');
       return;
@@ -1950,6 +2160,7 @@ function AppContent() {
     if (calcMode === 'contentor') {
       setDebitNoteForm({
         clientInfo: nomeCliente || 'Cliente FCL Contentor',
+        crmClientId: '',
         operatorInfo: user?.displayName || 'PrimeWay Operator',
         idCode: `PW-FCL-${quoteRefCode}`,
         origin: contentoresList[0]?.portoOrigem || 'China',
@@ -1977,6 +2188,7 @@ function AppContent() {
     if (calcMode === 'veiculos') {
       setDebitNoteForm({
         clientInfo: nomeCliente || 'Cliente Veículo',
+        crmClientId: '',
         operatorInfo: user?.displayName || 'PrimeWay Operator',
         idCode: `PW-VEH-${quoteRefCode}`,
         origin: veiculosList[0]?.portoOrigem || 'China',
@@ -2053,6 +2265,7 @@ function AppContent() {
 
     setDebitNoteForm({
       clientInfo: nomeCliente || '',
+      crmClientId: '',
       operatorInfo: user?.displayName || 'PrimeWay Operator',
       idCode: `PW-${quoteRefCode}`,
       origin: 'China',
@@ -2079,6 +2292,7 @@ function AppContent() {
     const payload = {
       userId: user.uid,
       ...debitNoteForm,
+      crmClientId: debitNoteForm.crmClientId || null,
       items: debitItems,
       totalMZN,
     };
@@ -2310,7 +2524,7 @@ function AppContent() {
           onHistory={() => setShowHistory(true)}
           onLogout={handleLogout}
           onSupplierCheck={() => setShowFraudCheck(true)}
-          onOpenDebitNote={preencherDebitNoteComCotacao}
+          onOpenDebitNote={() => preencherDebitNoteComCotacao()}
           onOpenErp={() => navigateTo('erp')}
         />
       )}
@@ -2322,7 +2536,7 @@ function AppContent() {
           user={user}
           onExitErp={() => navigateTo('landing')}
           onOpenLogin={() => setIsAuthModalOpen(true)}
-          onOpenDebitNote={preencherDebitNoteComCotacao}
+          onOpenDebitNote={(prefill) => preencherDebitNoteComCotacao(prefill)}
           onOpenSourcing={() => navigateTo('sourcing')}
           onOpenProfile={() => setIsProfileModalOpen(true)}
           onLogout={handleLogout}
@@ -2356,7 +2570,7 @@ function AppContent() {
                   <Shield size={16} /> Admin Rastreios
                 </button>
                 <button 
-                  onClick={preencherDebitNoteComCotacao}
+                  onClick={() => preencherDebitNoteComCotacao()}
                   className="text-sm font-bold text-corp-blue hover:text-corp-blue-light transition-colors border border-corp-blue/30 px-4 py-2 rounded-lg flex items-center justify-center gap-2 bg-blue-50/50"
                 >
                   <FileText size={16} /> Emitir Factura Débito
@@ -3650,6 +3864,31 @@ function AppContent() {
           </>
         )}
 
+            <AgentPrincipalAccountingSection
+              moeda={moeda}
+              formatoMoeda={formatoMoeda}
+              accountingMode={accountingMode}
+              onChangeAccountingMode={setAccountingMode}
+              taxRatePerc={accountingTaxRate}
+              onChangeTaxRatePerc={setAccountingTaxRate}
+              principalTaxBase={principalTaxBase}
+              onChangePrincipalTaxBase={setPrincipalTaxBase}
+              simBreakdown={accountingSimBreakdown}
+              syncCostsFromSim={syncAccountingCosts}
+              onToggleSyncCosts={setSyncAccountingCosts}
+              manualCosts={manualAccountingCosts}
+              onChangeManualCosts={setManualAccountingCosts}
+              syncFundsWithTotal={syncClientFunds}
+              onToggleSyncFunds={setSyncClientFunds}
+              manualClientFunds={manualClientFunds}
+              onChangeManualClientFunds={setManualClientFunds}
+              paidStages={paidAccountingStages}
+              onChangePaidStages={setPaidAccountingStages}
+              customPaymentsMade={customPaymentsMade}
+              onChangeCustomPaymentsMade={setCustomPaymentsMade}
+              onResetAccounting={resetAccountingState}
+            />
+
           </div>
 
           {/* Results Column */}
@@ -3698,6 +3937,26 @@ function AppContent() {
                   <div className="flex justify-between items-center text-xs font-semibold uppercase tracking-widest">
                     <span className="text-white/40">Peso Faturado</span>
                     <span className="text-corp-blue-light">{results.pesoFaturado.toFixed(1)} kg</span>
+                  </div>
+                  <div className="pt-3 border-t border-white/10 space-y-2.5">
+                    <div className="flex justify-between items-center text-xs font-semibold">
+                      <span className="text-white/50">Modo Contabilístico</span>
+                      <span className="text-white font-bold">
+                        {accountingMode === 'agent' ? 'Agente (Pass-Through)' : 'Principal (Revenda)'}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center text-xs font-semibold">
+                      <span className="text-white/50">Receita Reconhecida</span>
+                      <span className="text-emerald-400 font-mono tabular-nums">
+                        {moeda} {formatoMoeda(accountingSummary.recognizableRevenue)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center text-xs font-semibold">
+                      <span className="text-white/50">Imposto Est. ({accountingSummary.taxRate}%)</span>
+                      <span className="text-amber-300 font-mono tabular-nums">
+                        {moeda} {formatoMoeda(accountingSummary.estimatedTax)}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
@@ -3799,7 +4058,7 @@ function AppContent() {
                   {isAdmin && (
                     <>
                       <button 
-                        onClick={preencherDebitNoteComCotacao}
+                        onClick={() => preencherDebitNoteComCotacao()}
                         className="w-full btn-modern-primary !bg-corp-blue/20 !text-white border border-white/30 hover:!bg-corp-blue/30 transition-all !py-3 flex items-center justify-center gap-2 !px-4 shadow-md"
                       >
                         <FileText size={18} /> Emitir Factura Débito
@@ -4488,6 +4747,12 @@ function AppContent() {
                           setCalcularRevenda(quote.calcularRevenda || false);
                           setMargemLucro(quote.margemLucro || 0);
                           setCustosAdicionais(quote.custosAdicionais || 0);
+                          if (quote.accountingMode === 'agent' || quote.accountingMode === 'principal') {
+                            setAccountingMode(quote.accountingMode);
+                          }
+                          if (quote.accountingTaxRate !== undefined) {
+                            setAccountingTaxRate(quote.accountingTaxRate);
+                          }
                           
                           if (quote.produtos && quote.produtos.length > 0) {
                             setProdutos(quote.produtos.map((p: any, index: number) => ({
@@ -4576,6 +4841,7 @@ function AppContent() {
                                 setShowDebitPreview(false);
                                 setDebitNoteForm({
                                   clientInfo: debit.clientInfo || '',
+                                  crmClientId: debit.crmClientId || '',
                                   operatorInfo: debit.operatorInfo || '',
                                   idCode: debit.idCode || '',
                                   origin: debit.origin || 'China',
@@ -4596,6 +4862,7 @@ function AppContent() {
                                 setEditingDebitId(debit.id);
                                 setDebitNoteForm({
                                   clientInfo: debit.clientInfo || '',
+                                  crmClientId: debit.crmClientId || '',
                                   operatorInfo: debit.operatorInfo || '',
                                   idCode: debit.idCode || '',
                                   origin: debit.origin || 'China',
@@ -4843,7 +5110,16 @@ function AppContent() {
                 </div>
               </div>
 
-              <div className="p-5 sm:p-6 overflow-y-auto flex-1">
+                <div className="p-5 sm:p-6 overflow-y-auto flex-1">
+                {debitLinkedReceivable && (
+                  <div className="mb-4 px-4 py-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-xs flex items-center gap-2.5">
+                    <AlertTriangle size={16} className="text-amber-600 shrink-0" />
+                    <span>
+                      <strong>Nota já contabilizada:</strong> Esta Nota de Débito está vinculada à factura{' '}
+                      <span className="font-mono font-bold">{debitLinkedReceivable.invoiceNumber}</span> ({debitLinkedReceivable.status}) em Contas a Receber. Alterar montantes requer revisão na contabilidade.
+                    </span>
+                  </div>
+                )}
                 {showDebitPreview ? (
                   <div className="border-4 border-[#2D4C8C] bg-white rounded-xl overflow-hidden text-[#1A284F] shadow-sm">
                     <div className="bg-[#f8fafc] border-b-2 border-[#2D4C8C] flex flex-col sm:flex-row items-center justify-between gap-4 px-6 py-5">
@@ -4929,14 +5205,70 @@ function AppContent() {
                 ) : (
                 <>
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6 pb-6 border-b border-slate-100">
-                  <div className="col-span-2">
-                    <label className="label-corp">Cliente</label>
+                  <div className="col-span-2 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="label-corp !mb-0">Cliente</label>
+                      {debitNoteForm.crmClientId && (
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700">
+                          <CheckCircle2 size={12} />
+                          Vinculado ao CRM
+                          <button
+                            type="button"
+                            onClick={() => setDebitNoteForm({ ...debitNoteForm, crmClientId: '' })}
+                            className="underline text-slate-500 hover:text-slate-700 ml-1"
+                          >
+                            Desvincular
+                          </button>
+                        </span>
+                      )}
+                    </div>
                     <input 
                       type="text" 
+                      list="debit-crm-clients-list"
+                      placeholder="Nome do cliente ou pesquise no CRM..."
                       value={debitNoteForm.clientInfo} 
-                      onChange={(e) => setDebitNoteForm({...debitNoteForm, clientInfo: e.target.value})}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const matched = crmClientsForDebit.find(
+                          (c) =>
+                            c.name.toLowerCase() === val.trim().toLowerCase() ||
+                            (c.company && c.company.toLowerCase() === val.trim().toLowerCase())
+                        );
+                        setDebitNoteForm({
+                          ...debitNoteForm,
+                          clientInfo: val,
+                          crmClientId: matched ? matched.id : '',
+                        });
+                      }}
                       className="input-modern !py-2.5 !px-3 font-semibold text-sm"
                     />
+                    <datalist id="debit-crm-clients-list">
+                      {crmClientsForDebit.map((c) => (
+                        <option key={c.id} value={c.name || c.company || ''} />
+                      ))}
+                    </datalist>
+                    {isAdmin && crmClientsForDebit.length > 0 && (
+                      <select
+                        value={debitNoteForm.crmClientId}
+                        onChange={(e) => {
+                          const cid = e.target.value;
+                          const picked = crmClientsForDebit.find((c) => c.id === cid);
+                          setDebitNoteForm({
+                            ...debitNoteForm,
+                            crmClientId: cid,
+                            clientInfo: picked ? (picked.name || picked.company || debitNoteForm.clientInfo) : debitNoteForm.clientInfo,
+                          });
+                        }}
+                        className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50 text-slate-700"
+                      >
+                        <option value="">Seleccionar cliente registado no CRM (opcional)...</option>
+                        {crmClientsForDebit.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}{c.company ? ` — ${c.company}` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
                   <div>
                     <label className="label-corp">Operador</label>

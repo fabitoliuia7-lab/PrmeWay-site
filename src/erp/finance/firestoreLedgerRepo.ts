@@ -995,6 +995,8 @@ export async function createInvoiceCommand(params: {
   invoiceNumber: string;
   counterpartyName: string;
   crmClientId?: string | null;
+  debitNoteId?: string | null;
+  allowDuplicateDebitNote?: boolean;
   costCenterCode: string;
   glAccountCode: string;
   issueDate: string;
@@ -1012,6 +1014,20 @@ export async function createInvoiceCommand(params: {
 }): Promise<{ invoiceNumber: string; entryNumber: string }> {
   await ensureFinanceSeeded();
   const prefix = 'PW';
+
+  if (params.kind === 'AR' && params.debitNoteId && !params.allowDuplicateDebitNote) {
+    const existingLinked = await getDocs(
+      query(collection(db, 'fin_receivables'), where('debitNoteId', '==', params.debitNoteId))
+    );
+    const activeMatch = existingLinked.docs
+      .map((d) => d.data() as ReceivableInvoiceItem)
+      .find((inv) => inv.status !== 'CANCELLED');
+    if (activeMatch) {
+      throw new Error(
+        `Esta Nota de Débito já está contabilizada na factura ${activeMatch.invoiceNumber} (${activeMatch.customerName}).`
+      );
+    }
+  }
 
   let finalInvoiceNumber = (params.invoiceNumber || '').trim();
   if (!finalInvoiceNumber) {
@@ -1153,6 +1169,7 @@ export async function createInvoiceCommand(params: {
       invoiceNumber: finalInvoiceNumber,
       customerName: cleanCounterparty.slice(0, 250),
       crmClientId: params.crmClientId || null,
+      debitNoteId: params.debitNoteId || null,
       costCenterCode: params.costCenterCode,
       revenueAccountCode: params.glAccountCode || '4010',
       issueDate: params.issueDate,

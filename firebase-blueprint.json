@@ -60,6 +60,7 @@
       "properties": {
         "userId": { "type": "string", "maxLength": 128, "description": "The user who created the debit note." },
         "clientInfo": { "type": "string", "maxLength": 500 },
+        "crmClientId": { "type": "string", "maxLength": 128, "description": "Optional linked CRM client document ID." },
         "operatorInfo": { "type": "string", "maxLength": 500 },
         "idCode": { "type": "string", "maxLength": 128 },
         "origin": { "type": "string", "maxLength": 100 },
@@ -68,7 +69,8 @@
         "paymentType": { "type": "string", "maxLength": 50 },
         "items": { "type": "array" },
         "totalMZN": { "type": "number" },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "clientInfo", "totalMZN", "createdAt"]
     },
@@ -546,6 +548,7 @@
         "invoiceNumber": { "type": "string", "maxLength": 128 },
         "customerName": { "type": "string", "maxLength": 250 },
         "crmClientId": { "type": "string", "maxLength": 128 },
+        "debitNoteId": { "type": "string", "maxLength": 128, "description": "Optional source Debit Note document ID linked to this receivable." },
         "costCenterCode": { "type": "string", "maxLength": 32 },
         "revenueAccountCode": { "type": "string", "maxLength": 24 },
         "issueDate": { "type": "string", "maxLength": 32 },

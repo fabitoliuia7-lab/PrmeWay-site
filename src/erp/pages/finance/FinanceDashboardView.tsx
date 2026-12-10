@@ -17,6 +17,7 @@ import { db } from '../../../firebase';
 import { useErp } from '../../ErpContext';
 import {
   BankAccountItem,
+  DebitNoteRecord,
   MOZAMBIQUE_BANKS,
   formatCurrencyDisplay,
 } from '../../finance/types';
@@ -32,6 +33,7 @@ import {
   settleInvoiceCommand,
   updateBankAccountCommand,
 } from '../../finance/firestoreLedgerRepo';
+import DebitNoteImportPicker from './DebitNoteImportPicker';
 
 type QuickMode = 'CASH_IN' | 'CASH_OUT' | 'AR_INV' | 'AP_INV';
 
@@ -60,6 +62,8 @@ export default function FinanceDashboardView() {
   const [categoryAccountCode, setCategoryAccountCode] = useState('4010');
   const [costCenterCode, setCostCenterCode] = useState('');
   const [crmClients, setCrmClients] = useState<Array<{ id: string; name: string }>>([]);
+  const [selectedDebitNote, setSelectedDebitNote] = useState<DebitNoteRecord | null>(null);
+  const [selectedCrmClientId, setSelectedCrmClientId] = useState<string | null>(null);
 
   const [busy, setBusy] = useState(false);
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
@@ -111,6 +115,9 @@ export default function FinanceDashboardView() {
       setCategoryAccountCode('4010');
     } else {
       setCategoryAccountCode('5100');
+    }
+    if (quickMode !== 'AR_INV') {
+      setSelectedDebitNote(null);
     }
   }, [quickMode]);
 
@@ -356,7 +363,13 @@ export default function FinanceDashboardView() {
           kind,
           invoiceNumber: description.trim(),
           counterpartyName: counterparty.trim(),
-          crmClientId: matchedCrm?.id || null,
+          crmClientId:
+            kind === 'AR'
+              ? selectedDebitNote?.crmClientId || selectedCrmClientId || matchedCrm?.id || null
+              : null,
+          debitNoteId: kind === 'AR' ? selectedDebitNote?.id || null : null,
+          allowDuplicateDebitNote:
+            kind === 'AR' && Boolean(selectedDebitNote && selectedDebitNote.paymentType !== 'NORMAL'),
           costCenterCode: costCenterCode || costCenters[0]?.code || 'CC-PW-100',
           glAccountCode: categoryAccountCode,
           issueDate: postingDate,
@@ -380,6 +393,8 @@ export default function FinanceDashboardView() {
       setAmount('');
       setDescription('');
       setCounterparty('');
+      setSelectedDebitNote(null);
+      setSelectedCrmClientId(null);
       await refreshFinanceSnapshot();
     } catch (err) {
       setFeedback({
@@ -544,6 +559,35 @@ export default function FinanceDashboardView() {
               ))}
             </div>
           </div>
+
+          {quickMode === 'AR_INV' && (
+            <DebitNoteImportPicker
+              accountsReceivable={accountsReceivable}
+              selectedDebitNote={selectedDebitNote}
+              onSelectDebitNote={(dn) => {
+                setSelectedDebitNote(dn);
+                const clientLabel = (dn.clientInfo || '').trim();
+                setCounterparty(clientLabel);
+                const matchedCrm = crmClients.find(
+                  (c) =>
+                    (dn.crmClientId && c.id === dn.crmClientId) ||
+                    c.name.toLowerCase() === clientLabel.toLowerCase()
+                );
+                setSelectedCrmClientId(dn.crmClientId || matchedCrm?.id || null);
+                const cleanIdCode = (dn.idCode || '').trim();
+                setDescription(
+                  cleanIdCode
+                    ? cleanIdCode.toUpperCase().startsWith('ND-')
+                      ? cleanIdCode
+                      : `ND-${cleanIdCode}`
+                    : `ND-${dn.id.slice(0, 6).toUpperCase()}`
+                );
+                setAmount(dn.totalMZN > 0 ? dn.totalMZN.toFixed(2) : '');
+                setCategoryAccountCode('4010');
+              }}
+              onClearDebitNote={() => setSelectedDebitNote(null)}
+            />
+          )}
 
           <form onSubmit={handleQuickSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div>

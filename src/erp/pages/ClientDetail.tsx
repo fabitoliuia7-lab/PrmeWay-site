@@ -1,15 +1,16 @@
-import React, { useEffect, useState } from 'react';
-import { doc, getDoc, setDoc, updateDoc, serverTimestamp, deleteDoc, collection, onSnapshot, query, orderBy, addDoc } from 'firebase/firestore';
+import React, { useEffect, useMemo, useState } from 'react';
+import { doc, getDoc, getDocs, setDoc, updateDoc, serverTimestamp, deleteDoc, collection, onSnapshot, query, orderBy, addDoc, limit, where } from 'firebase/firestore';
 import { db } from '../../firebase';
-import { ArrowLeft, Save, Trash2, MessageCircle, Phone, Calendar, Mail } from 'lucide-react';
+import { ArrowLeft, Save, Trash2, MessageCircle, Phone, Calendar, Mail, FileText, ArrowUpRight, Plus, CheckCircle2, Clock } from 'lucide-react';
 import { ErpOperationType, logErpFirestoreError, useErp } from '../ErpContext';
+import { DebitNoteRecord, ReceivableInvoiceItem, formatCurrencyDisplay } from '../finance/types';
 
 interface ClientDetailProps {
   id: string;
 }
 
 export default function ClientDetail({ id }: ClientDetailProps) {
-  const { navigate, user } = useErp();
+  const { navigate, user, onOpenDebitNote } = useErp();
   const isNew = id === 'new';
 
   const [formData, setFormData] = useState({
@@ -26,6 +27,9 @@ export default function ClientDetail({ id }: ClientDetailProps) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [interactions, setInteractions] = useState<any[]>([]);
   const [newInteraction, setNewInteraction] = useState({ type: 'Ligação', notes: '', date: '' });
+  const [allDebitNotes, setAllDebitNotes] = useState<DebitNoteRecord[]>([]);
+  const [allReceivables, setAllReceivables] = useState<ReceivableInvoiceItem[]>([]);
+  const [loadingDocs, setLoadingDocs] = useState(false);
 
   useEffect(() => {
     if (!isNew && id) {
@@ -63,10 +67,62 @@ export default function ClientDetail({ id }: ClientDetailProps) {
         }
       );
 
+      setLoadingDocs(true);
+      Promise.all([
+        getDocs(query(collection(db, 'debitNotes'), orderBy('createdAt', 'desc'), limit(150))),
+        getDocs(query(collection(db, 'fin_receivables'), where('companyCode', '==', 'PRIMEWAY'))),
+      ])
+        .then(([dnSnap, arSnap]) => {
+          setAllDebitNotes(
+            dnSnap.docs.map((d) => ({
+              id: d.id,
+              ...(d.data() as Omit<DebitNoteRecord, 'id'>),
+            }))
+          );
+          setAllReceivables(
+            arSnap.docs.map((d) => d.data() as ReceivableInvoiceItem).filter((r) => r.status !== 'CANCELLED')
+          );
+        })
+        .catch(() => {})
+        .finally(() => setLoadingDocs(false));
+
       void fetchClient();
       return () => unsub();
     }
   }, [id, isNew]);
+
+  const { clientDebitNotes, clientReceivables, linkedArByDebitId } = useMemo(() => {
+    const normName = formData.name.trim().toLowerCase();
+    const normCompany = formData.company.trim().toLowerCase();
+
+    const matchesText = (txt?: string | null) => {
+      const val = (txt || '').trim().toLowerCase();
+      if (!val) return false;
+      if (normName && (val === normName || (normName.length >= 4 && val.includes(normName)))) return true;
+      if (normCompany && (val === normCompany || (normCompany.length >= 4 && val.includes(normCompany)))) return true;
+      return false;
+    };
+
+    const matchedDn = allDebitNotes.filter(
+      (dn) => dn.crmClientId === id || matchesText(dn.clientInfo)
+    );
+    const matchedAr = allReceivables
+      .filter((ar) => ar.crmClientId === id || matchesText(ar.customerName))
+      .sort((a, b) => b.issueDate.localeCompare(a.issueDate));
+
+    const arMap = new Map<string, ReceivableInvoiceItem>();
+    for (const ar of allReceivables) {
+      if (ar.debitNoteId) {
+        arMap.set(ar.debitNoteId, ar);
+      }
+    }
+
+    return {
+      clientDebitNotes: matchedDn,
+      clientReceivables: matchedAr,
+      linkedArByDebitId: arMap,
+    };
+  }, [allDebitNotes, allReceivables, formData.name, formData.company, id]);
 
   const handleAddInteraction = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -142,7 +198,7 @@ export default function ClientDetail({ id }: ClientDetailProps) {
   if (loading) return <div className="p-8 text-slate-500 text-sm">Carregando...</div>;
 
   return (
-    <div className="max-w-2xl mx-auto mt-2 w-full">
+    <div className="max-w-4xl mx-auto mt-2 w-full">
       <button
         type="button"
         onClick={() => navigate('/clients')}
@@ -277,6 +333,149 @@ export default function ClientDetail({ id }: ClientDetailProps) {
           </button>
         </div>
       </form>
+
+      {!isNew && (
+        <div className="mt-8 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="p-5 sm:p-6 border-b border-slate-100 bg-slate-50/50 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-bold text-[#16263c]">Notas de Débito &amp; Contas a Receber</h2>
+              <p className="text-xs text-slate-500">
+                Sincronização automática por vínculo CRM ou correspondência de nome do cliente
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {onOpenDebitNote && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenDebitNote({
+                      crmClientId: id,
+                      clientName: formData.name || formData.company,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#b94f22] hover:bg-[#a0431c] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Emitir Nota de Débito
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => navigate('/finance/ap-ar')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#dfe3e6] bg-white hover:bg-slate-50 text-[#16263c] text-xs font-semibold cursor-pointer whitespace-nowrap"
+              >
+                <ArrowUpRight className="w-3.5 h-3.5 text-[#3e83b8]" />
+                Ir para Contas a Receber
+              </button>
+            </div>
+          </div>
+
+          <div className="p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
+                <span className="flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 text-[#b94f22]" />
+                  Notas de Débito ({clientDebitNotes.length})
+                </span>
+              </div>
+              {loadingDocs ? (
+                <div className="py-4 text-xs text-slate-500">A carregar documentos...</div>
+              ) : clientDebitNotes.length === 0 ? (
+                <div className="p-4 rounded-lg border border-dashed border-slate-200 text-xs text-slate-500">
+                  Nenhuma Nota de Débito encontrada para este cliente.
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg max-h-64 overflow-y-auto">
+                  {clientDebitNotes.map((dn) => {
+                    const linkedAr = linkedArByDebitId.get(dn.id);
+                    return (
+                      <div key={dn.id} className="p-3 text-xs flex items-center justify-between gap-3">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="font-mono font-bold text-[#16263c]">
+                            {dn.idCode || `ND-${dn.id.slice(0, 6)}`}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {dn.shipMode === 'SEA' ? 'Marítimo' : 'Aéreo'} · {dn.items?.length || 0} item(ns)
+                          </div>
+                          <div>
+                            {linkedAr ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                                <CheckCircle2 className="w-3 h-3" />
+                                Contabilizada ({linkedAr.invoiceNumber})
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700">
+                                <Clock className="w-3 h-3" />
+                                Por puxar na Contabilidade
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="font-mono font-bold text-[#16263c] tabular-nums shrink-0">
+                          {formatCurrencyDisplay(Number(dn.totalMZN || 0).toFixed(2), 'MZN')}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
+                <span>Facturas Contas a Receber ({clientReceivables.length})</span>
+              </div>
+              {loadingDocs ? (
+                <div className="py-4 text-xs text-slate-500">A carregar facturas...</div>
+              ) : clientReceivables.length === 0 ? (
+                <div className="p-4 rounded-lg border border-dashed border-slate-200 text-xs text-slate-500">
+                  Nenhuma factura contabilizada em Contas a Receber para este cliente.
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg max-h-64 overflow-y-auto">
+                  {clientReceivables.map((ar) => {
+                    const openAmt = Math.max(
+                      0,
+                      Number(ar.originalAmount || 0) - Number(ar.receivedAmount || 0)
+                    );
+                    return (
+                      <div key={ar.id} className="p-3 text-xs flex items-center justify-between gap-3">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="font-mono font-bold text-[#16263c]">{ar.invoiceNumber}</div>
+                          <div className="text-[11px] text-slate-500 font-mono">
+                            Emissão {ar.issueDate} · Venc. {ar.dueDate}
+                          </div>
+                          <span
+                            className={`inline-block text-[10px] font-bold ${
+                              ar.status === 'PAID'
+                                ? 'text-emerald-700'
+                                : ar.status === 'PARTIAL'
+                                ? 'text-[#3e83b8]'
+                                : 'text-[#b94f22]'
+                            }`}
+                          >
+                            {ar.status}
+                          </span>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="font-mono font-bold text-[#16263c] tabular-nums">
+                            {formatCurrencyDisplay(ar.originalAmount, ar.currency)}
+                          </div>
+                          {ar.status !== 'PAID' && (
+                            <div className="text-[11px] text-[#b94f22] font-mono tabular-nums">
+                              Aberto: {formatCurrencyDisplay(openAmt.toFixed(2), ar.currency)}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {!isNew && (
         <div className="mt-8 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">

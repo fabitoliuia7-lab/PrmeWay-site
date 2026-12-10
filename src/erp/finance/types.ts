@@ -172,6 +172,7 @@ export interface ReceivableInvoiceItem {
   invoiceNumber: string;
   customerName: string;
   crmClientId?: string | null;
+  debitNoteId?: string | null;
   costCenterCode: string;
   revenueAccountCode: string;
   issueDate: string;
@@ -270,6 +271,34 @@ export interface FinanceSnapshotData {
   bankStatementLines: BankStatementLineItem[];
   auditLogs: AuditLogItem[];
   reports: FinancialReportsData;
+}
+
+export interface DebitNoteLineItem {
+  id: string;
+  orderNumber: string;
+  cargoDescription: string;
+  pkgs: number | string;
+  actualAmount: number | string;
+  chargeableAmount: number | string;
+  unitPrice: number | string;
+  unitType: string;
+}
+
+export interface DebitNoteRecord {
+  id: string;
+  userId: string;
+  clientInfo: string;
+  crmClientId?: string | null;
+  operatorInfo?: string;
+  idCode?: string;
+  origin?: string;
+  shipMode?: 'AIR' | 'SEA' | string;
+  priceType?: string;
+  paymentType?: 'NORMAL' | 'SEPARATE_PAYMENT' | 'ADVANCE' | string;
+  items?: DebitNoteLineItem[];
+  totalMZN: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
 }
 
 export function formatCurrencyDisplay(amount: string, currency: string = 'MZN'): string {

@@ -55,12 +55,18 @@ export function logErpFirestoreError(
   return errInfo;
 }
 
+export interface DebitNotePrefill {
+  crmClientId?: string;
+  clientName?: string;
+  idCode?: string;
+}
+
 interface ErpContextValue {
   route: string;
   navigate: (path: string) => void;
   user: User | null;
   onExitErp: () => void;
-  onOpenDebitNote?: () => void;
+  onOpenDebitNote?: (prefill?: DebitNotePrefill) => void;
   onOpenSourcing?: () => void;
   onOpenProfile?: () => void;
   onLogout?: () => void;
@@ -88,7 +94,7 @@ const ErpContext = createContext<ErpContextValue>({
 export const ErpProvider: React.FC<{
   user: User | null;
   onExitErp: () => void;
-  onOpenDebitNote?: () => void;
+  onOpenDebitNote?: (prefill?: DebitNotePrefill) => void;
   onOpenSourcing?: () => void;
   onOpenProfile?: () => void;
   onLogout?: () => void;

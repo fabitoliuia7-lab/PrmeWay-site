@@ -124,6 +124,7 @@ service cloud.firestore {
              data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
              data.userId == request.auth.uid &&
              data.clientInfo is string && data.clientInfo.size() <= 500 &&
+             (!data.keys().hasAny(['crmClientId']) || data.crmClientId == null || (data.crmClientId is string && data.crmClientId.size() <= 128)) &&
              data.totalMZN is number && data.totalMZN >= 0 &&
              data.createdAt is timestamp &&
              (!data.keys().hasAny(['items']) || (data.items is list && data.items.size() <= 200));
@@ -645,19 +646,20 @@ service cloud.firestore {
                'overduePenaltyRate', 'dailyInterestRate', 'currency', 'exchangeRate',
                'originalAmount', 'receivedAmount', 'discountGiven', 'penaltyCharged', 'status', 'createdAt'
              ]) &&
-             data.keys().hasOnly([
-               'id', 'companyCode', 'invoiceNumber', 'customerName', 'crmClientId', 'costCenterCode',
-               'revenueAccountCode', 'issueDate', 'dueDate', 'earlyDiscountDate', 'earlyDiscountRate',
-               'overduePenaltyRate', 'dailyInterestRate', 'currency', 'exchangeRate',
-               'originalAmount', 'receivedAmount', 'discountGiven', 'penaltyCharged', 'status',
-               'accrualJournalEntryId', 'lastSettlementEntryId', 'createdAt'
-             ]) &&
-             isValidId(data.id) &&
-             data.companyCode in ['PRIMEWAY'] &&
-             data.invoiceNumber is string && data.invoiceNumber.size() > 0 && data.invoiceNumber.size() <= 128 &&
-             data.customerName is string && data.customerName.size() > 0 && data.customerName.size() <= 250 &&
-             (!data.keys().hasAny(['crmClientId']) || data.crmClientId == null || (data.crmClientId is string && data.crmClientId.size() <= 128)) &&
-             data.costCenterCode is string && data.costCenterCode.size() > 0 && data.costCenterCode.size() <= 32 &&
+              data.keys().hasOnly([
+                'id', 'companyCode', 'invoiceNumber', 'customerName', 'crmClientId', 'debitNoteId', 'costCenterCode',
+                'revenueAccountCode', 'issueDate', 'dueDate', 'earlyDiscountDate', 'earlyDiscountRate',
+                'overduePenaltyRate', 'dailyInterestRate', 'currency', 'exchangeRate',
+                'originalAmount', 'receivedAmount', 'discountGiven', 'penaltyCharged', 'status',
+                'accrualJournalEntryId', 'lastSettlementEntryId', 'createdAt'
+              ]) &&
+              isValidId(data.id) &&
+              data.companyCode in ['PRIMEWAY'] &&
+              data.invoiceNumber is string && data.invoiceNumber.size() > 0 && data.invoiceNumber.size() <= 128 &&
+              data.customerName is string && data.customerName.size() > 0 && data.customerName.size() <= 250 &&
+              (!data.keys().hasAny(['crmClientId']) || data.crmClientId == null || (data.crmClientId is string && data.crmClientId.size() <= 128)) &&
+              (!data.keys().hasAny(['debitNoteId']) || data.debitNoteId == null || (data.debitNoteId is string && data.debitNoteId.size() <= 128)) &&
+              data.costCenterCode is string && data.costCenterCode.size() > 0 && data.costCenterCode.size() <= 32 &&
              data.revenueAccountCode is string && data.revenueAccountCode.size() > 0 && data.revenueAccountCode.size() <= 24 &&
              data.issueDate is string && data.issueDate.size() > 0 && data.issueDate.size() <= 32 &&
              data.dueDate is string && data.dueDate.size() > 0 && data.dueDate.size() <= 32 &&
