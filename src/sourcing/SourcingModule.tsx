@@ -24,6 +24,7 @@ import {
   Quotation, 
   CatalogDocument, 
   SourcingClient, 
+  CrmClientSummary,
   SourcingSettings 
 } from './types';
 import { 
@@ -31,6 +32,9 @@ import {
   saveSourcingData, 
   resetToDefaultSeed,
   loadSourcingFromFirestore,
+  loadCrmClientsForSourcing,
+  syncCrmClientsIntoSourcing,
+  persistClientWithCrmSync,
   persistSupplierAndContacts,
   removeSupplierFromFirestore,
   persistProduct,
@@ -43,7 +47,6 @@ import {
   removeQuotationFromFirestore,
   persistDocument,
   removeDocumentFromFirestore,
-  persistClient,
   removeClientFromFirestore,
   persistSourcingSettings,
   resetSourcingFirestoreToSeed,
@@ -77,6 +80,8 @@ export interface SourcingModuleProps {
   isAuthReady?: boolean;
   isAuthenticated?: boolean;
   onOpenLogin?: () => void;
+  onOpenCrmClient?: (crmClientId?: string) => void;
+  initialTab?: string;
 }
 
 export const SourcingModule: React.FC<SourcingModuleProps> = ({
@@ -85,16 +90,30 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
   isAdmin = false,
   isAuthReady = false,
   isAuthenticated = false,
-  onOpenLogin
+  onOpenLogin,
+  onOpenCrmClient,
+  initialTab
 }) => {
   // Navigation
-  const [activeTab, setActiveTab] = useState<string>('dashboard');
+  const [activeTab, setActiveTab] = useState<string>(initialTab || 'dashboard');
   const [compareOrderId, setCompareOrderId] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
 
   // Data State
   const [data, setData] = useState(() => loadSourcingData());
   const dataRef = useRef(data);
   dataRef.current = data;
+
+  const [crmClients, setCrmClients] = useState<CrmClientSummary[]>([]);
+  const crmClientsRef = useRef(crmClients);
+  crmClientsRef.current = crmClients;
+  const [crmSyncMessage, setCrmSyncMessage] = useState<string | null>(null);
+  const [isSyncingCrm, setIsSyncingCrm] = useState(false);
 
   const [cloudStatus, setCloudStatus] = useState<'idle' | 'loading' | 'saving' | 'synced' | 'error'>('idle');
   const [cloudError, setCloudError] = useState<string | null>(null);
@@ -109,8 +128,9 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
     setCloudStatus('loading');
     setCloudError(null);
     try {
-      const { store } = await loadSourcingFromFirestore();
+      const { store, crmClients: loadedCrm } = await loadSourcingFromFirestore();
       setData(store);
+      setCrmClients(loadedCrm);
       setCloudStatus('synced');
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Erro ao sincronizar Sourcing com a nuvem.';
@@ -325,7 +345,7 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
     void runCloudMutation(() => removeDocumentFromFirestore(docId));
   };
 
-  // --- Handlers: Clients ---
+  // --- Handlers: Clients (Bi-directional CRM Sync) ---
   const handleSaveClient = (client: SourcingClient) => {
     setData(prev => {
       const existsIndex = prev.clients.findIndex(c => c.id === client.id);
@@ -338,7 +358,81 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
       return { ...prev, clients: newClients };
     });
 
-    void runCloudMutation(() => persistClient(client));
+    if (!isAdmin) return;
+
+    void runCloudMutation(async () => {
+      const result = await persistClientWithCrmSync(client, crmClientsRef.current);
+      setData(prev => ({
+        ...prev,
+        clients: prev.clients.map(c => (c.id === result.sourcingClient.id ? result.sourcingClient : c)),
+      }));
+      setCrmClients(prev => {
+        const idx = prev.findIndex(c => c.id === result.crmClient.id);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = result.crmClient;
+          return next;
+        }
+        return [result.crmClient, ...prev];
+      });
+      setCrmSyncMessage(
+        result.createdInCrm
+          ? `Cliente ${result.sourcingClient.company} guardado e criado automaticamente no CRM.`
+          : `Cliente ${result.sourcingClient.company} atualizado e sincronizado com o CRM.`
+      );
+    });
+  };
+
+  const handleSyncSingleClientToCrm = async (client: SourcingClient) => {
+    if (!isAdmin) return;
+    setIsSyncingCrm(true);
+    setCrmSyncMessage(null);
+    try {
+      await runCloudMutation(async () => {
+        const result = await persistClientWithCrmSync(client, crmClientsRef.current);
+        setData(prev => ({
+          ...prev,
+          clients: prev.clients.map(c => (c.id === result.sourcingClient.id ? result.sourcingClient : c)),
+        }));
+        setCrmClients(prev => {
+          const idx = prev.findIndex(c => c.id === result.crmClient.id);
+          if (idx >= 0) {
+            const next = [...prev];
+            next[idx] = result.crmClient;
+            return next;
+          }
+          return [result.crmClient, ...prev];
+        });
+        setCrmSyncMessage(
+          result.createdInCrm
+            ? `Cliente ${result.sourcingClient.company} enviado para o CRM com sucesso.`
+            : `Cliente ${result.sourcingClient.company} vinculado ao registo existente no CRM.`
+        );
+      });
+    } finally {
+      setIsSyncingCrm(false);
+    }
+  };
+
+  const handleSyncWithCrm = async () => {
+    if (!isAdmin) return;
+    setIsSyncingCrm(true);
+    setCrmSyncMessage(null);
+    try {
+      const latestCrm = await loadCrmClientsForSourcing();
+      const synced = await syncCrmClientsIntoSourcing(dataRef.current.clients, latestCrm);
+      setData(prev => ({ ...prev, clients: synced.clients }));
+      setCrmClients(synced.crmClients);
+      if (synced.importedCount > 0 || synced.linkedCount > 0) {
+        setCrmSyncMessage(
+          `Sincronização CRM concluída: ${synced.importedCount} importado(s) do CRM e ${synced.linkedCount} vínculo(s) atualizado(s).`
+        );
+      } else {
+        setCrmSyncMessage(`Clientes já estão sincronizados com o CRM (${synced.crmClients.length} no CRM).`);
+      }
+    } finally {
+      setIsSyncingCrm(false);
+    }
   };
 
   const handleDeleteClient = (clientId: string) => {
@@ -646,6 +740,7 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
             destinations={data.settings.mozambiqueDestinations}
             onSaveOrder={handleSaveOrder}
             onDeleteOrder={handleDeleteOrder}
+            onOpenCrmClient={onOpenCrmClient}
             onNavigateToQuotes={orderId => {
               setCompareOrderId(orderId);
               setActiveTab('comparacao');
@@ -703,8 +798,16 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
         {activeTab === 'clientes' && (
           <ClientsView
             clients={data.clients}
+            crmClients={crmClients}
+            isAdmin={isAdmin}
+            isSyncingCrm={isSyncingCrm}
+            crmSyncMessage={crmSyncMessage}
+            onDismissSyncMessage={() => setCrmSyncMessage(null)}
             onSaveClient={handleSaveClient}
             onDeleteClient={handleDeleteClient}
+            onSyncClientToCrm={handleSyncSingleClientToCrm}
+            onSyncWithCrm={handleSyncWithCrm}
+            onOpenCrmClient={onOpenCrmClient}
           />
         )}
 

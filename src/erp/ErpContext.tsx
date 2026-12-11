@@ -67,7 +67,7 @@ interface ErpContextValue {
   user: User | null;
   onExitErp: () => void;
   onOpenDebitNote?: (prefill?: DebitNotePrefill) => void;
-  onOpenSourcing?: () => void;
+  onOpenSourcing?: (tab?: string) => void;
   onOpenProfile?: () => void;
   onLogout?: () => void;
   activeCompany: CompanyCode;
@@ -93,14 +93,16 @@ const ErpContext = createContext<ErpContextValue>({
 
 export const ErpProvider: React.FC<{
   user: User | null;
+  initialRoute?: string;
   onExitErp: () => void;
   onOpenDebitNote?: (prefill?: DebitNotePrefill) => void;
-  onOpenSourcing?: () => void;
+  onOpenSourcing?: (tab?: string) => void;
   onOpenProfile?: () => void;
   onLogout?: () => void;
   children: React.ReactNode;
 }> = ({
   user,
+  initialRoute,
   onExitErp,
   onOpenDebitNote,
   onOpenSourcing,
@@ -108,11 +110,17 @@ export const ErpProvider: React.FC<{
   onLogout,
   children,
 }) => {
-  const [route, setRoute] = useState<string>('/');
+  const [route, setRoute] = useState<string>(initialRoute || '/');
   const [activeCompany, setActiveCompany] = useState<CompanyCode>('PRIMEWAY');
   const [financeSnapshot, setFinanceSnapshot] = useState<FinanceSnapshotData | null>(null);
   const [financeLoading, setFinanceLoading] = useState<boolean>(false);
   const [financeError, setFinanceError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialRoute) {
+      setRoute(initialRoute.startsWith('/') ? initialRoute : `/${initialRoute}`);
+    }
+  }, [initialRoute]);
 
   const navigate = useCallback((path: string) => {
     setRoute(path.startsWith('/') ? path : `/${path}`);

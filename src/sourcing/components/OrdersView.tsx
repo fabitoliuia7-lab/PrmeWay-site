@@ -14,7 +14,9 @@ import {
   Trash2, 
   X, 
   Send,
-  Scale
+  Scale,
+  Link2,
+  ExternalLink
 } from 'lucide-react';
 import { 
   SourcingOrder, 
@@ -34,6 +36,7 @@ interface OrdersViewProps {
   onSaveOrder: (order: SourcingOrder) => void;
   onDeleteOrder: (orderId: string) => void;
   onNavigateToQuotes: (orderId: string) => void;
+  onOpenCrmClient?: (crmClientId?: string) => void;
 }
 
 export const OrdersView: React.FC<OrdersViewProps> = ({
@@ -43,7 +46,8 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
   destinations,
   onSaveOrder,
   onDeleteOrder,
-  onNavigateToQuotes
+  onNavigateToQuotes,
+  onOpenCrmClient
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('todos');
@@ -52,6 +56,8 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
   // Modal
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingOrder, setEditingOrder] = useState<SourcingOrder | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const [formData, setFormData] = useState<Partial<SourcingOrder>>({
     clientId: clients[0]?.id || '',
@@ -88,6 +94,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
   const handleOpenNew = () => {
     const nextId = generateNextId('PED', orders);
     setEditingOrder(null);
+    setFormError(null);
     setFormData({
       id: nextId,
       clientId: clients[0]?.id || '',
@@ -109,6 +116,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
 
   const handleOpenEdit = (order: SourcingOrder) => {
     setEditingOrder(order);
+    setFormError(null);
     setFormData({ ...order });
     setIsModalOpen(true);
   };
@@ -116,7 +124,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.requestedProduct?.trim() || !formData.clientId) {
-      alert('Preencha o cliente e o produto solicitado.');
+      setFormError('Preencha o cliente e o produto solicitado.');
       return;
     }
 
@@ -257,26 +265,64 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                     >
                       <Edit3 size={15} />
                     </button>
-                    <button
-                      onClick={() => {
-                        if (window.confirm(`Excluir pedido ${order.id}?`)) {
-                          onDeleteOrder(order.id);
-                        }
-                      }}
-                      className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg"
-                      title="Excluir"
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                    {confirmDeleteId === order.id ? (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onDeleteOrder(order.id);
+                            setConfirmDeleteId(null);
+                          }}
+                          className="px-2 py-1 rounded bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+                        >
+                          Confirmar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-2 py-1 rounded bg-slate-100 text-slate-600 text-[11px] font-semibold cursor-pointer"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(order.id)}
+                        className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg cursor-pointer"
+                        title="Excluir"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    )}
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
                   <div className="lg:col-span-2 space-y-1.5">
-                    <div className="text-xs text-slate-500 font-semibold flex items-center gap-1.5">
+                    <div className="text-xs text-slate-500 font-semibold flex flex-wrap items-center gap-1.5">
                       <User size={13} className="text-corp-orange" />
                       Cliente: <strong className="text-slate-900">{client?.company || client?.name || 'Cliente'}</strong>
                       {client?.city && <span className="text-slate-400">({client.city})</span>}
+                      {client?.crmClientId && (
+                        onOpenCrmClient ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenCrmClient(client.crmClientId)}
+                            className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer"
+                            title="Abrir ficha deste cliente no ERP CRM"
+                          >
+                            <Link2 size={10} />
+                            CRM
+                            <ExternalLink size={9} />
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <Link2 size={10} />
+                            CRM
+                          </span>
+                        )
+                      )}
                     </div>
                     <h3 className="font-bold text-base text-slate-900 leading-snug">
                       {order.requestedProduct}
@@ -343,10 +389,16 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
               </div>
             </div>
 
+            {formError && (
+              <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                {formError}
+              </div>
+            )}
+
             <form onSubmit={handleSave} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Cliente *</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Cliente (Sourcing &amp; CRM) *</label>
                   <select
                     required
                     value={formData.clientId}
@@ -355,7 +407,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                   >
                     {clients.map(c => (
                       <option key={c.id} value={c.id}>
-                        {c.id} - {c.company || c.name} ({c.city})
+                        {c.crmClientId ? '[CRM] ' : ''}{c.id} - {c.company || c.name}{c.city ? ` (${c.city})` : ''}
                       </option>
                     ))}
                   </select>

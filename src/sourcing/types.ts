@@ -101,7 +101,21 @@ export interface SourcingClient {
   city: string;
   address: string;
   notes: string;
+  crmClientId?: string;
   createdAt: string;
+}
+
+export interface CrmClientSummary {
+  id: string;
+  name: string;
+  company: string;
+  email: string;
+  phone: string;
+  nuit: string;
+  city: string;
+  sector: string;
+  status: string;
+  sourcingClientId?: string;
 }
 
 export type OrderStatus = 'aberto' | 'em_pesquisa' | 'cotacoes_recebidas' | 'proposta_enviada' | 'aprovado' | 'concluido' | 'cancelado';

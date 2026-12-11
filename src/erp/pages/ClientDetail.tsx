@@ -1,16 +1,29 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { doc, getDoc, getDocs, setDoc, updateDoc, serverTimestamp, deleteDoc, collection, onSnapshot, query, orderBy, addDoc, limit, where } from 'firebase/firestore';
 import { db } from '../../firebase';
-import { ArrowLeft, Save, Trash2, MessageCircle, Phone, Calendar, Mail, FileText, ArrowUpRight, Plus, CheckCircle2, Clock } from 'lucide-react';
+import { ArrowLeft, Save, Trash2, MessageCircle, Phone, Calendar, Mail, FileText, ArrowUpRight, Plus, CheckCircle2, Clock, Package, Link2, UserCheck, AlertTriangle } from 'lucide-react';
 import { ErpOperationType, logErpFirestoreError, useErp } from '../ErpContext';
 import { DebitNoteRecord, ReceivableInvoiceItem, formatCurrencyDisplay } from '../finance/types';
+import { syncErpClientToSourcing } from '../../sourcing/storage';
+import type { SourcingClient, SourcingOrder } from '../../sourcing/types';
+import { ACQUISITION_CHANNELS, ErpEmployeeRecord } from '../constants/commercial';
 
 interface ClientDetailProps {
   id: string;
 }
 
+const SOURCING_STATUS_LABELS: Record<string, string> = {
+  aberto: 'Aberto',
+  em_pesquisa: 'Em Pesquisa',
+  cotacoes_recebidas: 'Cotações Recebidas',
+  proposta_enviada: 'Proposta Enviada',
+  aprovado: 'Aprovado',
+  concluido: 'Concluído',
+  cancelado: 'Cancelado',
+};
+
 export default function ClientDetail({ id }: ClientDetailProps) {
-  const { navigate, user, onOpenDebitNote } = useErp();
+  const { navigate, user, onOpenDebitNote, onOpenSourcing } = useErp();
   const isNew = id === 'new';
 
   const [formData, setFormData] = useState({
@@ -18,9 +31,20 @@ export default function ClientDetail({ id }: ClientDetailProps) {
     email: '',
     phone: '',
     company: '',
+    nuit: '',
+    city: '',
     sector: '',
     status: 'Novo',
+    acquisitionChannel: '',
+    acquisitionDetail: '',
+    acquiredByEmployeeId: '',
+    acquiredByEmployeeName: '',
+    assignedEmployeeId: '',
+    assignedEmployeeName: '',
   });
+  const [sourcingClientId, setSourcingClientId] = useState<string | undefined>(undefined);
+  const [employees, setEmployees] = useState<ErpEmployeeRecord[]>([]);
+  const [otherClients, setOtherClients] = useState<Array<{ id: string; name: string; company?: string; nuit?: string; email?: string; phone?: string; acquiredByEmployeeName?: string; assignedEmployeeName?: string }>>([]);
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -29,7 +53,42 @@ export default function ClientDetail({ id }: ClientDetailProps) {
   const [newInteraction, setNewInteraction] = useState({ type: 'Ligação', notes: '', date: '' });
   const [allDebitNotes, setAllDebitNotes] = useState<DebitNoteRecord[]>([]);
   const [allReceivables, setAllReceivables] = useState<ReceivableInvoiceItem[]>([]);
+  const [allSourcingClients, setAllSourcingClients] = useState<SourcingClient[]>([]);
+  const [allSourcingOrders, setAllSourcingOrders] = useState<SourcingOrder[]>([]);
   const [loadingDocs, setLoadingDocs] = useState(false);
+
+  useEffect(() => {
+    Promise.all([
+      getDocs(query(collection(db, 'employees'), orderBy('name'))),
+      getDocs(collection(db, 'clients')),
+    ])
+      .then(([empSnap, cliSnap]) => {
+        setEmployees(
+          empSnap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<ErpEmployeeRecord, 'id'>),
+          }))
+        );
+        setOtherClients(
+          cliSnap.docs
+            .filter((d) => d.id !== id)
+            .map((d) => {
+              const data = d.data();
+              return {
+                id: d.id,
+                name: String(data.name || ''),
+                company: String(data.company || ''),
+                nuit: String(data.nuit || ''),
+                email: String(data.email || ''),
+                phone: String(data.phone || ''),
+                acquiredByEmployeeName: String(data.acquiredByEmployeeName || ''),
+                assignedEmployeeName: String(data.assignedEmployeeName || ''),
+              };
+            })
+        );
+      })
+      .catch(() => {});
+  }, [id]);
 
   useEffect(() => {
     if (!isNew && id) {
@@ -44,9 +103,18 @@ export default function ClientDetail({ id }: ClientDetailProps) {
               email: d.email || '',
               phone: d.phone || '',
               company: d.company || '',
+              nuit: d.nuit || '',
+              city: d.city || '',
               sector: d.sector || '',
               status: d.status || 'Novo',
+              acquisitionChannel: d.acquisitionChannel || '',
+              acquisitionDetail: d.acquisitionDetail || '',
+              acquiredByEmployeeId: d.acquiredByEmployeeId || '',
+              acquiredByEmployeeName: d.acquiredByEmployeeName || '',
+              assignedEmployeeId: d.assignedEmployeeId || '',
+              assignedEmployeeName: d.assignedEmployeeName || '',
             });
+            setSourcingClientId(d.sourcingClientId || undefined);
           }
         } catch (err) {
           logErpFirestoreError(err, ErpOperationType.GET, `clients/${id}`);
@@ -71,8 +139,10 @@ export default function ClientDetail({ id }: ClientDetailProps) {
       Promise.all([
         getDocs(query(collection(db, 'debitNotes'), orderBy('createdAt', 'desc'), limit(150))),
         getDocs(query(collection(db, 'fin_receivables'), where('companyCode', '==', 'PRIMEWAY'))),
+        getDocs(collection(db, 'sourcing_clients')),
+        getDocs(collection(db, 'sourcing_orders')),
       ])
-        .then(([dnSnap, arSnap]) => {
+        .then(([dnSnap, arSnap, scSnap, soSnap]) => {
           setAllDebitNotes(
             dnSnap.docs.map((d) => ({
               id: d.id,
@@ -82,6 +152,8 @@ export default function ClientDetail({ id }: ClientDetailProps) {
           setAllReceivables(
             arSnap.docs.map((d) => d.data() as ReceivableInvoiceItem).filter((r) => r.status !== 'CANCELLED')
           );
+          setAllSourcingClients(scSnap.docs.map((d) => d.data() as SourcingClient));
+          setAllSourcingOrders(soSnap.docs.map((d) => d.data() as SourcingOrder));
         })
         .catch(() => {})
         .finally(() => setLoadingDocs(false));
@@ -91,7 +163,7 @@ export default function ClientDetail({ id }: ClientDetailProps) {
     }
   }, [id, isNew]);
 
-  const { clientDebitNotes, clientReceivables, linkedArByDebitId } = useMemo(() => {
+  const { clientDebitNotes, clientReceivables, linkedArByDebitId, linkedSourcingClient, clientSourcingOrders } = useMemo(() => {
     const normName = formData.name.trim().toLowerCase();
     const normCompany = formData.company.trim().toLowerCase();
 
@@ -117,12 +189,31 @@ export default function ClientDetail({ id }: ClientDetailProps) {
       }
     }
 
+    const matchedSourcingClients = allSourcingClients.filter(
+      (sc) =>
+        (sourcingClientId && sc.id === sourcingClientId) ||
+        sc.crmClientId === id ||
+        matchesText(sc.company) ||
+        matchesText(sc.name)
+    );
+    const primarySourcingClient =
+      matchedSourcingClients.find((sc) => sc.id === sourcingClientId || sc.crmClientId === id) ||
+      matchedSourcingClients[0];
+    const matchedScIds = new Set(matchedSourcingClients.map((sc) => sc.id));
+    if (sourcingClientId) matchedScIds.add(sourcingClientId);
+
+    const matchedOrders = allSourcingOrders
+      .filter((ord) => matchedScIds.has(ord.clientId))
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+
     return {
       clientDebitNotes: matchedDn,
       clientReceivables: matchedAr,
       linkedArByDebitId: arMap,
+      linkedSourcingClient: primarySourcingClient,
+      clientSourcingOrders: matchedOrders,
     };
-  }, [allDebitNotes, allReceivables, formData.name, formData.company, id]);
+  }, [allDebitNotes, allReceivables, allSourcingClients, allSourcingOrders, formData.name, formData.company, id, sourcingClientId]);
 
   const handleAddInteraction = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -144,32 +235,82 @@ export default function ClientDetail({ id }: ClientDetailProps) {
     }
   };
 
+  const duplicateWarning = useMemo(() => {
+    const cleanNuit = formData.nuit.trim().replace(/\s+/g, '').toLowerCase();
+    const cleanEmail = formData.email.trim().toLowerCase();
+    const cleanPhone = formData.phone.replace(/\D/g, '');
+    if (!cleanNuit && !cleanEmail && cleanPhone.length < 7) return null;
+
+    return otherClients.find((c) => {
+      if (cleanNuit && c.nuit && c.nuit.trim().replace(/\s+/g, '').toLowerCase() === cleanNuit) return true;
+      if (cleanEmail && c.email && c.email.trim().toLowerCase() === cleanEmail) return true;
+      if (cleanPhone.length >= 7 && c.phone && c.phone.replace(/\D/g, '') === cleanPhone) return true;
+      return false;
+    }) || null;
+  }, [otherClients, formData.nuit, formData.email, formData.phone]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setErrorMsg(null);
     try {
+      const acquiredEmp = employees.find((emp) => emp.id === formData.acquiredByEmployeeId);
+      const assignedEmp = employees.find((emp) => emp.id === formData.assignedEmployeeId);
+
       const payload = {
         name: formData.name.trim(),
         email: formData.email.trim(),
         phone: formData.phone.trim(),
         company: formData.company.trim(),
+        nuit: formData.nuit.trim(),
+        city: formData.city.trim(),
         sector: formData.sector.trim(),
         status: formData.status,
+        acquisitionChannel: formData.acquisitionChannel || '',
+        acquisitionDetail: formData.acquisitionDetail.trim().slice(0, 250),
+        acquiredByEmployeeId: formData.acquiredByEmployeeId || null,
+        acquiredByEmployeeName: acquiredEmp?.name || (formData.acquiredByEmployeeId ? formData.acquiredByEmployeeName : ''),
+        assignedEmployeeId: formData.assignedEmployeeId || null,
+        assignedEmployeeName: assignedEmp?.name || (formData.assignedEmployeeId ? formData.assignedEmployeeName : ''),
         updatedAt: serverTimestamp(),
       };
 
       if (isNew) {
         const newId = crypto.randomUUID();
+        const linkedScId = await syncErpClientToSourcing({
+          crmClientId: newId,
+          name: payload.name,
+          company: payload.company,
+          email: payload.email,
+          phone: payload.phone,
+          nuit: payload.nuit,
+          city: payload.city,
+          sector: payload.sector,
+        });
         await setDoc(doc(db, 'clients', newId), {
           ...payload,
+          ...(linkedScId ? { sourcingClientId: linkedScId } : {}),
           createdAt: serverTimestamp(),
           ownerId: user?.uid || '',
           userEmail: user?.email || '',
         });
         navigate('/clients');
       } else if (id) {
-        await updateDoc(doc(db, 'clients', id), payload);
+        const linkedScId = await syncErpClientToSourcing({
+          crmClientId: id,
+          sourcingClientId: sourcingClientId || linkedSourcingClient?.id,
+          name: payload.name,
+          company: payload.company,
+          email: payload.email,
+          phone: payload.phone,
+          nuit: payload.nuit,
+          city: payload.city,
+          sector: payload.sector,
+        });
+        await updateDoc(doc(db, 'clients', id), {
+          ...payload,
+          ...(linkedScId ? { sourcingClientId: linkedScId } : {}),
+        });
         navigate('/clients');
       }
     } catch (err) {
@@ -294,6 +435,28 @@ export default function ClientDetail({ id }: ClientDetailProps) {
           </div>
 
           <div className="col-span-2 md:col-span-1">
+            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">NUIT</label>
+            <input
+              type="text"
+              placeholder="Ex: 400123987"
+              value={formData.nuit}
+              onChange={e => setFormData({ ...formData, nuit: e.target.value })}
+              className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-sm font-mono"
+            />
+          </div>
+
+          <div className="col-span-2 md:col-span-1">
+            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Cidade</label>
+            <input
+              type="text"
+              placeholder="Ex: Maputo, Beira, Nampula"
+              value={formData.city}
+              onChange={e => setFormData({ ...formData, city: e.target.value })}
+              className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-sm"
+            />
+          </div>
+
+          <div className="col-span-2 md:col-span-1">
             <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Setor</label>
             <input
               type="text"
@@ -319,6 +482,134 @@ export default function ClientDetail({ id }: ClientDetailProps) {
               <option value="Ativo">Ativo (Em operações)</option>
               <option value="Inativo">Inativo</option>
             </select>
+          </div>
+        </div>
+
+        {/* Origem, Canal de Aquisição & Equipa Comercial */}
+        <div className="pt-5 border-t border-slate-100 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <UserCheck className="w-4 h-4 text-[#3e83b8]" />
+              <h2 className="text-xs font-bold text-[#16263c] uppercase tracking-wider">
+                Origem do Cliente &amp; Atribuição Comercial
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/employees')}
+              className="text-[11px] font-semibold text-[#3e83b8] hover:underline cursor-pointer"
+            >
+              Gerir Funcionários &amp; Vendedores
+            </button>
+          </div>
+
+          {duplicateWarning && (
+            <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div>
+                <strong>Atenção — possível cliente duplicado:</strong> já existe o registo{' '}
+                <strong>{duplicateWarning.company || duplicateWarning.name}</strong> com o mesmo NUIT, e-mail ou telefone
+                {(duplicateWarning.assignedEmployeeName || duplicateWarning.acquiredByEmployeeName) && (
+                  <span>
+                    {' '}
+                    (carteira de{' '}
+                    <strong>
+                      {duplicateWarning.assignedEmployeeName || duplicateWarning.acquiredByEmployeeName}
+                    </strong>
+                    )
+                  </span>
+                )}
+                .
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                Vendedor que Trouxe (Origem)
+              </label>
+              <select
+                value={formData.acquiredByEmployeeId}
+                onChange={(e) => {
+                  const empId = e.target.value;
+                  const emp = employees.find((x) => x.id === empId);
+                  setFormData((prev) => ({
+                    ...prev,
+                    acquiredByEmployeeId: empId,
+                    acquiredByEmployeeName: emp?.name || '',
+                    assignedEmployeeId: prev.assignedEmployeeId || empId,
+                    assignedEmployeeName: prev.assignedEmployeeId ? prev.assignedEmployeeName : (emp?.name || ''),
+                  }));
+                }}
+                className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm"
+              >
+                <option value="">Sem vendedor atribuído (Direto / Empresa)</option>
+                {employees.map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    {emp.name} — {emp.department} ({emp.commissionRate}%){emp.status === 'Inativo' ? ' [Inativo]' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                Vendedor Responsável (Carteira Atual)
+              </label>
+              <select
+                value={formData.assignedEmployeeId}
+                onChange={(e) => {
+                  const empId = e.target.value;
+                  const emp = employees.find((x) => x.id === empId);
+                  setFormData((prev) => ({
+                    ...prev,
+                    assignedEmployeeId: empId,
+                    assignedEmployeeName: emp?.name || '',
+                  }));
+                }}
+                className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm"
+              >
+                <option value="">Sem responsável atribuído</option>
+                {employees.map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    {emp.name} — {emp.department}{emp.status === 'Inativo' ? ' [Inativo]' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                Canal de Aquisição
+              </label>
+              <select
+                value={formData.acquisitionChannel}
+                onChange={(e) => setFormData({ ...formData, acquisitionChannel: e.target.value })}
+                className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm"
+              >
+                <option value="">Selecionar canal...</option>
+                {ACQUISITION_CHANNELS.map((ch) => (
+                  <option key={ch} value={ch}>
+                    {ch}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                Detalhe / Campanha / Quem Indicou
+              </label>
+              <input
+                type="text"
+                maxLength={250}
+                placeholder="Ex: Indicado pela Delta Lda, Anúncio Instagram..."
+                value={formData.acquisitionDetail}
+                onChange={(e) => setFormData({ ...formData, acquisitionDetail: e.target.value })}
+                className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm"
+              />
+            </div>
           </div>
         </div>
 
@@ -473,6 +764,77 @@ export default function ClientDetail({ id }: ClientDetailProps) {
                 </div>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {!isNew && (
+        <div className="mt-8 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="p-5 sm:p-6 border-b border-slate-100 bg-slate-50/50 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-lg font-bold text-[#16263c] flex items-center gap-2">
+                  <Package className="w-4 h-4 text-[#3e83b8]" />
+                  Pedidos de Sourcing (China)
+                </h2>
+                {(sourcingClientId || linkedSourcingClient?.id) && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-[#16263c] border border-blue-100 font-mono text-[11px] font-bold">
+                    <Link2 className="w-3 h-3 text-[#3e83b8]" />
+                    {sourcingClientId || linkedSourcingClient?.id}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Registo sincronizado com o módulo de Sourcing — alterações aqui atualizam automaticamente o cadastro de importadores.
+              </p>
+            </div>
+            {onOpenSourcing && (
+              <button
+                type="button"
+                onClick={() => onOpenSourcing('pedidos')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#dfe3e6] bg-white hover:bg-slate-50 text-[#16263c] text-xs font-semibold cursor-pointer whitespace-nowrap"
+              >
+                <ArrowUpRight className="w-3.5 h-3.5 text-[#3e83b8]" />
+                Abrir Pedidos no Sourcing
+              </button>
+            )}
+          </div>
+
+          <div className="p-5 sm:p-6">
+            {loadingDocs ? (
+              <div className="py-4 text-xs text-slate-500">A carregar pedidos de sourcing...</div>
+            ) : clientSourcingOrders.length === 0 ? (
+              <div className="p-4 rounded-lg border border-dashed border-slate-200 text-xs text-slate-500">
+                Nenhum pedido de sourcing registado ainda para este cliente.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg max-h-72 overflow-y-auto">
+                {clientSourcingOrders.map((ord) => (
+                  <div key={ord.id} className="p-3.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono font-bold text-[#16263c]">{ord.id}</span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700 uppercase">
+                          {SOURCING_STATUS_LABELS[ord.status] || ord.status}
+                        </span>
+                      </div>
+                      <div className="font-semibold text-slate-800 truncate">{ord.requestedProduct}</div>
+                      <div className="text-[11px] text-slate-500">
+                        Qtd: <span className="font-mono">{(ord.quantity || 0).toLocaleString('pt-BR')}</span> · Destino: {ord.mozambiqueDestination || 'Maputo'}
+                      </div>
+                    </div>
+                    <div className="text-left sm:text-right shrink-0">
+                      <div className="font-mono font-bold text-[#16263c] tabular-nums">
+                        {ord.currency} {(ord.budget || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </div>
+                      {ord.deadline && (
+                        <div className="text-[11px] text-slate-500 font-mono">Prazo: {ord.deadline}</div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

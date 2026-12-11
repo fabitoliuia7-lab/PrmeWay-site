@@ -203,6 +203,7 @@
         "city": { "type": "string", "maxLength": 120 },
         "address": { "type": "string", "maxLength": 400 },
         "notes": { "type": "string", "maxLength": 4000 },
+        "crmClientId": { "type": "string", "maxLength": 128, "description": "Optional linked ERP CRM client document ID." },
         "createdAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "name", "company", "createdAt"]
@@ -312,14 +313,43 @@
         "email": { "type": "string", "maxLength": 254 },
         "phone": { "type": "string", "maxLength": 64 },
         "company": { "type": "string", "maxLength": 300 },
+        "nuit": { "type": "string", "maxLength": 64, "description": "Tax identification number (NUIT)." },
+        "city": { "type": "string", "maxLength": 120, "description": "Client city." },
         "sector": { "type": "string", "maxLength": 150 },
         "status": { "type": "string", "enum": ["Novo", "Em Contato", "Qualificado", "Ativo", "Inativo", "Negociação", "Ganho", "Perdido"] },
+        "sourcingClientId": { "type": "string", "maxLength": 128, "description": "Optional linked Sourcing client ID." },
+        "acquisitionChannel": { "type": "string", "enum": ["", "WhatsApp", "Redes Sociais", "Site / Calculadora", "Indicação", "Prospecção Direta", "Evento / Feira", "Outro"], "description": "Marketing or commercial channel that acquired the client." },
+        "acquisitionDetail": { "type": "string", "maxLength": 250, "description": "Campaign, referrer name, or origin note." },
+        "acquiredByEmployeeId": { "type": "string", "maxLength": 128, "description": "Employee ID of the salesperson who originally acquired the client." },
+        "acquiredByEmployeeName": { "type": "string", "maxLength": 200, "description": "Cached name of the acquiring salesperson." },
+        "assignedEmployeeId": { "type": "string", "maxLength": 128, "description": "Employee ID currently managing the client account." },
+        "assignedEmployeeName": { "type": "string", "maxLength": 200, "description": "Cached name of the assigned account manager." },
         "ownerId": { "type": "string", "maxLength": 128 },
         "userEmail": { "type": "string", "maxLength": 254 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["name", "status", "updatedAt"]
+    },
+    "ErpEmployee": {
+      "title": "ERP Employee & Salesperson",
+      "description": "Internal team member with department, commission percentage, monthly target, and bonus configuration.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 200 },
+        "email": { "type": "string", "maxLength": 254 },
+        "phone": { "type": "string", "maxLength": 64 },
+        "department": { "type": "string", "enum": ["Vendas", "Sourcing", "Financeiro", "Operações", "Administração"] },
+        "role": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Ativo", "Inativo"] },
+        "commissionRate": { "type": "number" },
+        "monthlyTarget": { "type": "number" },
+        "bonusAmount": { "type": "number" },
+        "bonusRule": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "department", "status", "commissionRate", "updatedAt"]
     },
     "ErpInteraction": {
       "title": "ERP Client Interaction",
@@ -677,6 +707,10 @@
     "/clients/{clientId}": {
       "schema": "ErpClient",
       "description": "PrimeWay ERP CRM clients."
+    },
+    "/employees/{employeeId}": {
+      "schema": "ErpEmployee",
+      "description": "PrimeWay ERP employees and sales team members."
     },
     "/clients/{clientId}/interactions/{interactionId}": {
       "schema": "ErpInteraction",

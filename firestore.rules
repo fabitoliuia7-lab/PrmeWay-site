@@ -275,7 +275,7 @@ service cloud.firestore {
 
     function isValidSourcingClient(data) {
       return data.keys().hasAll(['id', 'name', 'company', 'createdAt']) &&
-             data.keys().hasOnly(['id', 'name', 'company', 'nuit', 'phone', 'email', 'city', 'address', 'notes', 'createdAt']) &&
+             data.keys().hasOnly(['id', 'name', 'company', 'nuit', 'phone', 'email', 'city', 'address', 'notes', 'crmClientId', 'createdAt']) &&
              isValidId(data.id) &&
              data.name is string && data.name.size() > 0 && data.name.size() <= 200 &&
              data.company is string && data.company.size() > 0 && data.company.size() <= 300 &&
@@ -285,6 +285,7 @@ service cloud.firestore {
              (!data.keys().hasAny(['city']) || (data.city is string && data.city.size() <= 120)) &&
              (!data.keys().hasAny(['address']) || (data.address is string && data.address.size() <= 400)) &&
              (!data.keys().hasAny(['notes']) || (data.notes is string && data.notes.size() <= 4000)) &&
+             (!data.keys().hasAny(['crmClientId']) || data.crmClientId == null || (data.crmClientId is string && data.crmClientId.size() <= 128)) &&
              data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
     }
 
@@ -403,19 +404,52 @@ service cloud.firestore {
     function isValidErpClient(data) {
       return data.keys().hasAll(['name', 'status', 'updatedAt']) &&
              data.keys().hasOnly([
-               'name', 'email', 'phone', 'company', 'sector', 'status',
+               'name', 'email', 'phone', 'company', 'nuit', 'city', 'sector', 'status',
+               'sourcingClientId', 'acquisitionChannel', 'acquisitionDetail',
+               'acquiredByEmployeeId', 'acquiredByEmployeeName',
+               'assignedEmployeeId', 'assignedEmployeeName',
                'createdAt', 'updatedAt', 'ownerId', 'userEmail'
              ]) &&
              data.name is string && data.name.size() > 0 && data.name.size() <= 200 &&
              (!data.keys().hasAny(['email']) || isValidOptionalEmail(data.email)) &&
              (!data.keys().hasAny(['phone']) || (data.phone is string && data.phone.size() <= 64)) &&
              (!data.keys().hasAny(['company']) || (data.company is string && data.company.size() <= 300)) &&
+             (!data.keys().hasAny(['nuit']) || (data.nuit is string && data.nuit.size() <= 64)) &&
+             (!data.keys().hasAny(['city']) || (data.city is string && data.city.size() <= 120)) &&
              (!data.keys().hasAny(['sector']) || (data.sector is string && data.sector.size() <= 150)) &&
              data.status in ['Novo', 'Em Contato', 'Qualificado', 'Ativo', 'Inativo', 'Negociação', 'Ganho', 'Perdido'] &&
+             (!data.keys().hasAny(['sourcingClientId']) || data.sourcingClientId == null || (data.sourcingClientId is string && data.sourcingClientId.size() <= 128)) &&
+             (!data.keys().hasAny(['acquisitionChannel']) || data.acquisitionChannel in ['', 'WhatsApp', 'Redes Sociais', 'Site / Calculadora', 'Indicação', 'Prospecção Direta', 'Evento / Feira', 'Outro']) &&
+             (!data.keys().hasAny(['acquisitionDetail']) || (data.acquisitionDetail is string && data.acquisitionDetail.size() <= 250)) &&
+             (!data.keys().hasAny(['acquiredByEmployeeId']) || data.acquiredByEmployeeId == null || (data.acquiredByEmployeeId is string && data.acquiredByEmployeeId.size() <= 128)) &&
+             (!data.keys().hasAny(['acquiredByEmployeeName']) || (data.acquiredByEmployeeName is string && data.acquiredByEmployeeName.size() <= 200)) &&
+             (!data.keys().hasAny(['assignedEmployeeId']) || data.assignedEmployeeId == null || (data.assignedEmployeeId is string && data.assignedEmployeeId.size() <= 128)) &&
+             (!data.keys().hasAny(['assignedEmployeeName']) || (data.assignedEmployeeName is string && data.assignedEmployeeName.size() <= 200)) &&
              data.updatedAt is timestamp &&
              (!data.keys().hasAny(['createdAt']) || data.createdAt is timestamp) &&
              (!data.keys().hasAny(['ownerId']) || (data.ownerId is string && data.ownerId.size() <= 128)) &&
              (!data.keys().hasAny(['userEmail']) || (data.userEmail is string && data.userEmail.size() <= 254));
+    }
+
+    function isValidErpEmployee(data) {
+      return data.keys().hasAll(['name', 'department', 'status', 'commissionRate', 'updatedAt']) &&
+             data.keys().hasOnly([
+               'name', 'email', 'phone', 'department', 'role', 'status',
+               'commissionRate', 'monthlyTarget', 'bonusAmount', 'bonusRule',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 200 &&
+             (!data.keys().hasAny(['email']) || isValidOptionalEmail(data.email)) &&
+             (!data.keys().hasAny(['phone']) || (data.phone is string && data.phone.size() <= 64)) &&
+             data.department in ['Vendas', 'Sourcing', 'Financeiro', 'Operações', 'Administração'] &&
+             (!data.keys().hasAny(['role']) || (data.role is string && data.role.size() <= 120)) &&
+             data.status in ['Ativo', 'Inativo'] &&
+             data.commissionRate is number && data.commissionRate >= 0 && data.commissionRate <= 100 &&
+             (!data.keys().hasAny(['monthlyTarget']) || (data.monthlyTarget is number && data.monthlyTarget >= 0)) &&
+             (!data.keys().hasAny(['bonusAmount']) || (data.bonusAmount is number && data.bonusAmount >= 0)) &&
+             (!data.keys().hasAny(['bonusRule']) || (data.bonusRule is string && data.bonusRule.size() <= 300)) &&
+             data.updatedAt is timestamp &&
+             (!data.keys().hasAny(['createdAt']) || data.createdAt is timestamp);
     }
 
     function isValidErpInteraction(data, clientId) {
@@ -887,6 +921,16 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isValidId(clientId) && isValidId(interactionId) && isAdmin();
       }
+    }
+
+    match /employees/{employeeId} {
+      allow get: if isValidId(employeeId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(employeeId) && isAdmin() && isValidErpEmployee(incoming()) &&
+                       incoming().keys().hasAll(['createdAt']);
+      allow update: if isValidId(employeeId) && isAdmin() && isValidErpEmployee(incoming()) &&
+                       (!existing().keys().hasAny(['createdAt']) || incoming().createdAt == existing().createdAt);
+      allow delete: if isValidId(employeeId) && isAdmin();
     }
 
     match /opportunities/{opportunityId} {

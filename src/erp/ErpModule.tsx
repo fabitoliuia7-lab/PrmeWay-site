@@ -26,16 +26,18 @@ import ApArView from './pages/finance/ApArView';
 import ReconciliationView from './pages/finance/ReconciliationView';
 import LedgerView from './pages/finance/LedgerView';
 import ReportsAndAuditView from './pages/finance/ReportsAndAuditView';
+import EmployeesList from './pages/EmployeesList';
 import { COMPANIES } from './finance/types';
 
 interface ErpModuleProps {
   isAdmin: boolean;
   isAuthReady: boolean;
   user: User | null;
+  initialRoute?: string;
   onExitErp: () => void;
   onOpenLogin?: () => void;
   onOpenDebitNote?: (prefill?: DebitNotePrefill) => void;
-  onOpenSourcing?: () => void;
+  onOpenSourcing?: (tab?: string) => void;
   onOpenProfile?: () => void;
   onLogout?: () => void;
 }
@@ -43,6 +45,7 @@ interface ErpModuleProps {
 function getRouteLabel(route: string): string {
   if (route === '/' || route === '') return 'Visão Geral';
   if (route.startsWith('/clients')) return 'CRM (Clientes)';
+  if (route.startsWith('/employees')) return 'Funcionários & Equipa';
   if (route.startsWith('/opportunities')) return 'Oportunidades';
   if (route.startsWith('/sales')) return 'Importações';
   if (route === '/agenda') return 'Agenda & Follow-up';
@@ -67,6 +70,9 @@ function ErpRouteContent() {
   if (route.startsWith('/clients/')) {
     const id = route.slice('/clients/'.length);
     return <ClientDetail id={id} />;
+  }
+  if (route === '/employees') {
+    return <EmployeesList />;
   }
   if (route === '/opportunities') {
     return <OpportunitiesList />;
@@ -163,7 +169,7 @@ function ErpWorkspaceShell() {
             {onOpenSourcing && (
               <button
                 type="button"
-                onClick={onOpenSourcing}
+                onClick={() => onOpenSourcing()}
                 className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#dfe3e6] bg-white hover:bg-[#f7f7f3] text-xs font-semibold text-[#16263c] whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <ShoppingBag className="w-3.5 h-3.5 text-[#3e83b8]" />
@@ -216,6 +222,7 @@ export function ErpModule({
   isAdmin,
   isAuthReady,
   user,
+  initialRoute,
   onExitErp,
   onOpenLogin,
   onOpenDebitNote,
@@ -277,6 +284,7 @@ export function ErpModule({
   return (
     <ErpProvider
       user={user}
+      initialRoute={initialRoute}
       onExitErp={onExitErp}
       onOpenDebitNote={onOpenDebitNote}
       onOpenSourcing={onOpenSourcing}

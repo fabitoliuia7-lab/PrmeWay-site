@@ -455,6 +455,8 @@ interface Lesson {
 
 function AppContent() {
   const [activeView, setActiveView] = useState<SiteView>(() => siteViewFromHash(window.location.hash));
+  const [erpInitialRoute, setErpInitialRoute] = useState<string | undefined>(undefined);
+  const [sourcingInitialTab, setSourcingInitialTab] = useState<string | undefined>(undefined);
 
   const scrollToView = (view: SiteView, section?: string) => {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2534,10 +2536,14 @@ function AppContent() {
           isAdmin={isAdmin}
           isAuthReady={isAuthReady}
           user={user}
+          initialRoute={erpInitialRoute}
           onExitErp={() => navigateTo('landing')}
           onOpenLogin={() => setIsAuthModalOpen(true)}
           onOpenDebitNote={(prefill) => preencherDebitNoteComCotacao(prefill)}
-          onOpenSourcing={() => navigateTo('sourcing')}
+          onOpenSourcing={(tab) => {
+            setSourcingInitialTab(tab || 'dashboard');
+            navigateTo('sourcing');
+          }}
           onOpenProfile={() => setIsProfileModalOpen(true)}
           onLogout={handleLogout}
         />
@@ -2549,6 +2555,11 @@ function AppContent() {
           isAuthReady={isAuthReady}
           isAuthenticated={Boolean(user)}
           onOpenLogin={() => setIsAuthModalOpen(true)}
+          initialTab={sourcingInitialTab}
+          onOpenCrmClient={(crmClientId) => {
+            setErpInitialRoute(crmClientId ? `/clients/${crmClientId}` : '/clients');
+            navigateTo('erp');
+          }}
         />
       ) : activeView === 'landing' ? (
         <CorporateLanding onNavigate={navigateTo} />

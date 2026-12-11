@@ -12,6 +12,7 @@ import {
   GitCompare,
   BookOpen,
   FileSpreadsheet,
+  UserCog,
   X,
 } from 'lucide-react';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
@@ -55,6 +56,7 @@ export default function ErpSidebar({ mobileOpen, onCloseMobile }: ErpSidebarProp
   const commercialItems = [
     { name: 'Dashboard', path: '/', icon: LayoutDashboard },
     { name: 'CRM (Clientes)', path: '/clients', icon: Users },
+    { name: 'Funcionários & Equipa', path: '/employees', icon: UserCog },
     { name: 'Oportunidades', path: '/opportunities', icon: BarChart },
     { name: 'Agenda & Follow-up', path: '/agenda', icon: Calendar, badge: pendingCount },
     { name: 'Importações', path: '/sales', icon: Package },

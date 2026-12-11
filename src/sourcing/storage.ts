@@ -5,8 +5,12 @@ import {
   getDoc,
   getDocs,
   setDoc,
+  updateDoc,
   deleteDoc,
-  writeBatch
+  writeBatch,
+  serverTimestamp,
+  query,
+  orderBy
 } from 'firebase/firestore';
 import {
   Supplier,
@@ -14,11 +18,13 @@ import {
   ProductItem,
   ProductSupplierRelation,
   SourcingClient,
+  CrmClientSummary,
   SourcingOrder,
   Quotation,
   SourcingDocument,
   SourcingConfig
 } from './types';
+import { generateNextId } from './idGenerator';
 
 export enum SourcingOperationType {
   CREATE = 'create',
@@ -925,14 +931,15 @@ export function sanitizeRelationForFirestore(r: ProductSupplierRelation): Produc
 export function sanitizeClientForFirestore(c: SourcingClient): SourcingClient {
   return stripUndefined({
     id: clampString(c.id, 128),
-    name: clampString(c.name || 'Cliente', 200),
-    company: clampString(c.company || 'Empresa', 300),
+    name: clampString(c.name || c.company || 'Cliente', 200),
+    company: clampString(c.company || c.name || 'Empresa', 300),
     nuit: clampString(c.nuit, 64),
     phone: clampString(c.phone, 64),
     email: sanitizeOptionalEmail(c.email),
     city: clampString(c.city, 120),
     address: clampString(c.address, 400),
     notes: clampString(c.notes, 4000),
+    crmClientId: c.crmClientId ? clampString(c.crmClientId, 128) : undefined,
     createdAt: clampString(c.createdAt || new Date().toISOString(), 64),
   });
 }
@@ -1102,7 +1109,366 @@ export async function writeStoreToFirestore(store: SourcingStore): Promise<void>
   }
 }
 
-export async function loadSourcingFromFirestore(): Promise<{ store: SourcingStore; migratedFromLocal: boolean }> {
+function normalizeMatchKey(val?: string | null): string {
+  return (val || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+export async function loadCrmClientsForSourcing(): Promise<CrmClientSummary[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'clients'), orderBy('name')));
+    return snap.docs.map(d => {
+      const data = d.data() as Record<string, any>;
+      return {
+        id: d.id,
+        name: String(data.name || ''),
+        company: String(data.company || ''),
+        email: String(data.email || ''),
+        phone: String(data.phone || ''),
+        nuit: String(data.nuit || ''),
+        city: String(data.city || ''),
+        sector: String(data.sector || ''),
+        status: String(data.status || 'Novo'),
+        sourcingClientId: data.sourcingClientId ? String(data.sourcingClientId) : undefined,
+      };
+    });
+  } catch (error) {
+    console.warn('Não foi possível carregar clientes do CRM para o Sourcing:', error);
+    return [];
+  }
+}
+
+function findMatchingCrmClient(
+  client: SourcingClient,
+  crmClients: CrmClientSummary[]
+): CrmClientSummary | undefined {
+  if (client.crmClientId) {
+    const byId = crmClients.find(c => c.id === client.crmClientId);
+    if (byId) return byId;
+  }
+  const byBackLink = crmClients.find(c => c.sourcingClientId === client.id);
+  if (byBackLink) return byBackLink;
+
+  const emailKey = normalizeMatchKey(client.email);
+  if (emailKey) {
+    const byEmail = crmClients.find(c => normalizeMatchKey(c.email) === emailKey);
+    if (byEmail) return byEmail;
+  }
+
+  const companyKey = normalizeMatchKey(client.company);
+  const nameKey = normalizeMatchKey(client.name);
+  return crmClients.find(c => {
+    const crmComp = normalizeMatchKey(c.company);
+    const crmName = normalizeMatchKey(c.name);
+    if (companyKey && crmComp && companyKey === crmComp) return true;
+    if (nameKey && crmName && nameKey === crmName) return true;
+    if (companyKey && crmName && companyKey === crmName) return true;
+    if (nameKey && crmComp && nameKey === crmComp) return true;
+    return false;
+  });
+}
+
+/**
+ * Reconciles CRM clients (`clients`) into Sourcing (`sourcing_clients`).
+ * - Links existing Sourcing clients that match a CRM client.
+ * - Automatically imports any CRM client not yet present in `sourcing_clients`
+ *   so both modules share the exact same client base without double entry.
+ */
+export async function syncCrmClientsIntoSourcing(
+  existingSourcingClients: SourcingClient[],
+  crmClients: CrmClientSummary[]
+): Promise<{
+  clients: SourcingClient[];
+  crmClients: CrmClientSummary[];
+  importedCount: number;
+  linkedCount: number;
+}> {
+  const updatedClients = existingSourcingClients.map(c => ({ ...c }));
+  const updatedCrm = crmClients.map(c => ({ ...c }));
+  const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+  let importedCount = 0;
+  let linkedCount = 0;
+
+  const claimedCrmIds = new Set<string>();
+
+  // 1. Link existing sourcing_clients to matching CRM clients
+  for (let i = 0; i < updatedClients.length; i++) {
+    const sc = updatedClients[i];
+    const matched = findMatchingCrmClient(sc, updatedCrm);
+    if (!matched || claimedCrmIds.has(matched.id)) continue;
+
+    claimedCrmIds.add(matched.id);
+
+    const nextSc: SourcingClient = {
+      ...sc,
+      crmClientId: matched.id,
+      email: sc.email || matched.email || '',
+      phone: sc.phone || matched.phone || '',
+      nuit: sc.nuit || matched.nuit || '',
+      city: sc.city || matched.city || 'Maputo',
+    };
+
+    const needsSourcingUpdate =
+      sc.crmClientId !== nextSc.crmClientId ||
+      sc.email !== nextSc.email ||
+      sc.phone !== nextSc.phone ||
+      sc.nuit !== nextSc.nuit ||
+      sc.city !== nextSc.city;
+
+    if (needsSourcingUpdate) {
+      const cleanSc = sanitizeClientForFirestore(nextSc);
+      updatedClients[i] = cleanSc;
+      ops.push(b => b.set(doc(db, SOURCING_COLLECTIONS.clients, cleanSc.id), cleanSc));
+      linkedCount++;
+    }
+
+    if (matched.sourcingClientId !== nextSc.id) {
+      matched.sourcingClientId = nextSc.id;
+      ops.push(b =>
+        b.update(doc(db, 'clients', matched.id), {
+          sourcingClientId: nextSc.id,
+          updatedAt: serverTimestamp(),
+        })
+      );
+    }
+  }
+
+  // 2. Import any remaining CRM clients that do not exist yet in sourcing_clients
+  for (const crm of updatedCrm) {
+    if (claimedCrmIds.has(crm.id)) continue;
+
+    const existingByLink = updatedClients.find(
+      c => c.crmClientId === crm.id || (crm.sourcingClientId && c.id === crm.sourcingClientId)
+    );
+    if (existingByLink) {
+      claimedCrmIds.add(crm.id);
+      continue;
+    }
+
+    const nextId = generateNextId('CLI', updatedClients);
+    const newSc = sanitizeClientForFirestore({
+      id: nextId,
+      name: crm.name || crm.company || 'Cliente CRM',
+      company: crm.company || crm.name || 'Empresa',
+      nuit: crm.nuit || '',
+      phone: crm.phone || '',
+      email: crm.email || '',
+      city: crm.city || 'Maputo',
+      address: '',
+      notes: crm.sector ? `Sincronizado do CRM (${crm.sector})` : 'Sincronizado automaticamente do CRM',
+      crmClientId: crm.id,
+      createdAt: new Date().toISOString(),
+    });
+
+    updatedClients.unshift(newSc);
+    claimedCrmIds.add(crm.id);
+    crm.sourcingClientId = newSc.id;
+    importedCount++;
+
+    ops.push(b => b.set(doc(db, SOURCING_COLLECTIONS.clients, newSc.id), newSc));
+    ops.push(b =>
+      b.update(doc(db, 'clients', crm.id), {
+        sourcingClientId: newSc.id,
+        updatedAt: serverTimestamp(),
+      })
+    );
+  }
+
+  if (ops.length > 0) {
+    try {
+      await commitBatchOperations(ops);
+    } catch (error) {
+      console.warn('Falha parcial ao sincronizar vínculos CRM ↔ Sourcing:', error);
+    }
+  }
+
+  return {
+    clients: updatedClients,
+    crmClients: updatedCrm,
+    importedCount,
+    linkedCount,
+  };
+}
+
+/**
+ * Persists a SourcingClient and automatically creates or updates its linked CRM record (`clients`).
+ */
+export async function persistClientWithCrmSync(
+  client: SourcingClient,
+  existingCrmClients: CrmClientSummary[] = []
+): Promise<{
+  sourcingClient: SourcingClient;
+  crmClient: CrmClientSummary;
+  createdInCrm: boolean;
+}> {
+  const matchedCrm = findMatchingCrmClient(client, existingCrmClients);
+  let crmId = client.crmClientId || matchedCrm?.id;
+  let createdInCrm = false;
+
+  const cleanEmail = sanitizeOptionalEmail(client.email);
+  const crmName = clampString(client.name || client.company || 'Cliente', 200);
+  const crmCompany = clampString(client.company || client.name || '', 300);
+  const crmPhone = clampString(client.phone, 64);
+  const crmNuit = clampString(client.nuit, 64);
+  const crmCity = clampString(client.city, 120);
+
+  let crmStatus = matchedCrm?.status || 'Ativo';
+  let crmSector = matchedCrm?.sector || 'Importação / Sourcing';
+
+  try {
+    if (crmId) {
+      const crmRef = doc(db, 'clients', crmId);
+      const crmSnap = await getDoc(crmRef);
+      if (crmSnap.exists()) {
+        const existingData = crmSnap.data() as Record<string, any>;
+        crmStatus = String(existingData.status || crmStatus);
+        crmSector = String(existingData.sector || crmSector);
+        await updateDoc(crmRef, {
+          name: crmName,
+          company: crmCompany,
+          email: cleanEmail,
+          phone: crmPhone,
+          nuit: crmNuit,
+          city: crmCity,
+          sourcingClientId: clampString(client.id, 128),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(crmRef, {
+          name: crmName,
+          company: crmCompany,
+          email: cleanEmail,
+          phone: crmPhone,
+          nuit: crmNuit,
+          city: crmCity,
+          sector: crmSector,
+          status: crmStatus,
+          sourcingClientId: clampString(client.id, 128),
+          ownerId: auth.currentUser?.uid || '',
+          userEmail: auth.currentUser?.email || '',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        createdInCrm = true;
+      }
+    } else {
+      crmId = crypto.randomUUID();
+      await setDoc(doc(db, 'clients', crmId), {
+        name: crmName,
+        company: crmCompany,
+        email: cleanEmail,
+        phone: crmPhone,
+        nuit: crmNuit,
+        city: crmCity,
+        sector: crmSector,
+        status: 'Ativo',
+        sourcingClientId: clampString(client.id, 128),
+        ownerId: auth.currentUser?.uid || '',
+        userEmail: auth.currentUser?.email || '',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      createdInCrm = true;
+    }
+
+    const linkedSourcing = sanitizeClientForFirestore({
+      ...client,
+      crmClientId: crmId,
+    });
+    await setDoc(doc(db, SOURCING_COLLECTIONS.clients, linkedSourcing.id), linkedSourcing);
+
+    return {
+      sourcingClient: linkedSourcing,
+      crmClient: {
+        id: crmId,
+        name: crmName,
+        company: crmCompany,
+        email: cleanEmail,
+        phone: crmPhone,
+        nuit: crmNuit,
+        city: crmCity,
+        sector: crmSector,
+        status: crmStatus,
+        sourcingClientId: linkedSourcing.id,
+      },
+      createdInCrm,
+    };
+  } catch (error) {
+    handleSourcingFirestoreError(error, SourcingOperationType.WRITE, `${SOURCING_COLLECTIONS.clients}/${client.id}`);
+  }
+}
+
+/**
+ * Called from ERP CRM (`ClientDetail.tsx`) whenever a CRM client is created or edited,
+ * ensuring the Sourcing client directory stays mirrored in real time.
+ */
+export async function syncErpClientToSourcing(params: {
+  crmClientId: string;
+  sourcingClientId?: string;
+  name: string;
+  company: string;
+  email: string;
+  phone: string;
+  nuit?: string;
+  city?: string;
+  sector?: string;
+}): Promise<string | undefined> {
+  try {
+    const cliSnap = await getDocs(collection(db, SOURCING_COLLECTIONS.clients));
+    const existingList = cliSnap.docs.map(d => d.data() as SourcingClient);
+
+    const existing =
+      (params.sourcingClientId
+        ? existingList.find(c => c.id === params.sourcingClientId)
+        : undefined) ||
+      existingList.find(c => c.crmClientId === params.crmClientId);
+
+    const cleanName = clampString(params.name || params.company || 'Cliente', 200);
+    const cleanCompany = clampString(params.company || params.name || 'Empresa', 300);
+    const cleanEmail = sanitizeOptionalEmail(params.email);
+    const cleanPhone = clampString(params.phone, 64);
+    const cleanNuit = clampString(params.nuit, 64);
+    const cleanCity = clampString(params.city || existing?.city || 'Maputo', 120);
+
+    if (existing) {
+      await updateDoc(doc(db, SOURCING_COLLECTIONS.clients, existing.id), {
+        name: cleanName,
+        company: cleanCompany,
+        email: cleanEmail,
+        phone: cleanPhone,
+        nuit: cleanNuit || existing.nuit || '',
+        city: cleanCity,
+        crmClientId: clampString(params.crmClientId, 128),
+      });
+      return existing.id;
+    }
+
+    const nextId = generateNextId('CLI', existingList);
+    const created = sanitizeClientForFirestore({
+      id: nextId,
+      name: cleanName,
+      company: cleanCompany,
+      nuit: cleanNuit,
+      phone: cleanPhone,
+      email: cleanEmail,
+      city: cleanCity,
+      address: '',
+      notes: params.sector ? `Sincronizado do CRM (${params.sector})` : 'Criado no ERP CRM',
+      crmClientId: params.crmClientId,
+      createdAt: new Date().toISOString(),
+    });
+    await setDoc(doc(db, SOURCING_COLLECTIONS.clients, created.id), created);
+    return created.id;
+  } catch (error) {
+    console.warn('Não foi possível espelhar o cliente CRM no módulo de Sourcing:', error);
+    return params.sourcingClientId;
+  }
+}
+
+export async function loadSourcingFromFirestore(): Promise<{
+  store: SourcingStore;
+  crmClients: CrmClientSummary[];
+  migratedFromLocal: boolean;
+}> {
   try {
     const [
       supSnap,
@@ -1114,6 +1480,7 @@ export async function loadSourcingFromFirestore(): Promise<{ store: SourcingStor
       quoteSnap,
       docSnap,
       cfgSnap,
+      crmClients,
     ] = await Promise.all([
       getDocs(collection(db, SOURCING_COLLECTIONS.suppliers)),
       getDocs(collection(db, SOURCING_COLLECTIONS.contacts)),
@@ -1124,6 +1491,7 @@ export async function loadSourcingFromFirestore(): Promise<{ store: SourcingStor
       getDocs(collection(db, SOURCING_COLLECTIONS.quotes)),
       getDocs(collection(db, SOURCING_COLLECTIONS.documents)),
       getDoc(doc(db, SOURCING_COLLECTIONS.settings, 'default')),
+      loadCrmClientsForSourcing(),
     ]);
 
     const hasAnyCloudData =
@@ -1141,7 +1509,10 @@ export async function loadSourcingFromFirestore(): Promise<{ store: SourcingStor
       // Auto-migrate any existing localStorage edits (or initial seed) to Firestore on first admin load
       const localStore = getInitialSourcingStore();
       await writeStoreToFirestore(localStore);
-      return { store: localStore, migratedFromLocal: true };
+      const synced = await syncCrmClientsIntoSourcing(localStore.clients, crmClients);
+      const mergedLocal = { ...localStore, clients: synced.clients };
+      saveSourcingData(mergedLocal);
+      return { store: mergedLocal, crmClients: synced.crmClients, migratedFromLocal: true };
     }
 
     const sortByCreatedDesc = <T extends { createdAt?: string; uploadedAt?: string; id: string }>(arr: T[]): T[] =>
@@ -1155,12 +1526,15 @@ export async function loadSourcingFromFirestore(): Promise<{ store: SourcingStor
       ? sanitizeSettingsForFirestore(cfgSnap.data() as SourcingConfig)
       : DEFAULT_CONFIG;
 
+    const rawClients = sortByCreatedDesc(cliSnap.docs.map(d => d.data() as SourcingClient));
+    const synced = await syncCrmClientsIntoSourcing(rawClients, crmClients);
+
     const store: SourcingStore = {
       suppliers: sortByCreatedDesc(supSnap.docs.map(d => d.data() as Supplier)),
       contacts: contSnap.docs.map(d => d.data() as SupplierContact),
       products: sortByCreatedDesc(prodSnap.docs.map(d => d.data() as ProductItem)),
       relations: relSnap.docs.map(d => d.data() as ProductSupplierRelation),
-      clients: sortByCreatedDesc(cliSnap.docs.map(d => d.data() as SourcingClient)),
+      clients: sortByCreatedDesc(synced.clients),
       orders: sortByCreatedDesc(ordSnap.docs.map(d => d.data() as SourcingOrder)),
       quotes: sortByCreatedDesc(quoteSnap.docs.map(d => d.data() as Quotation)),
       documents: sortByCreatedDesc(docSnap.docs.map(d => d.data() as SourcingDocument)),
@@ -1169,7 +1543,7 @@ export async function loadSourcingFromFirestore(): Promise<{ store: SourcingStor
     };
 
     saveSourcingData(store);
-    return { store, migratedFromLocal: false };
+    return { store, crmClients: synced.crmClients, migratedFromLocal: false };
   } catch (error) {
     handleSourcingFirestoreError(error, SourcingOperationType.LIST, SOURCING_COLLECTIONS.suppliers);
   }
