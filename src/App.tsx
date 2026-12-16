@@ -62,6 +62,8 @@ import {
   AccountingMode,
   PrincipalTaxBase,
   SimulatorAccountingBreakdown,
+  ManualAccountingCosts,
+  PaidAccountingStages,
   computeAccountingSummary,
 } from './components/AgentPrincipalAccountingSection';
 import './components/simulator-ui.css';
@@ -652,19 +654,21 @@ function AppContent() {
   const [accountingTaxRate, setAccountingTaxRate] = useState<number | string>(16);
   const [principalTaxBase, setPrincipalTaxBase] = useState<PrincipalTaxBase>('revenue');
   const [syncAccountingCosts, setSyncAccountingCosts] = useState(true);
-  const [manualAccountingCosts, setManualAccountingCosts] = useState<{
-    goods: number | string;
-    freight: number | string;
-    customs: number | string;
-    serviceFee: number | string;
-    salePrice: number | string;
-  }>({ goods: '', freight: '', customs: '', serviceFee: '', salePrice: '' });
+  const [manualAccountingCosts, setManualAccountingCosts] = useState<ManualAccountingCosts>({
+    goods: '',
+    freight: '',
+    customs: '',
+    processing: '',
+    serviceFee: '',
+    salePrice: '',
+  });
   const [syncClientFunds, setSyncClientFunds] = useState(true);
   const [manualClientFunds, setManualClientFunds] = useState<number | string>('');
-  const [paidAccountingStages, setPaidAccountingStages] = useState({
+  const [paidAccountingStages, setPaidAccountingStages] = useState<PaidAccountingStages>({
     goods: true,
     freight: true,
     customs: true,
+    processing: true,
   });
   const [customPaymentsMade, setCustomPaymentsMade] = useState<number | string>('');
   const [veiculosList, setVeiculosList] = useState<VeiculoItem[]>(() => [createCleanVeiculoItem()]);
@@ -1867,6 +1871,7 @@ function AppContent() {
         goodsCost,
         freightInsuranceCost,
         customsLocalCost,
+        processingFee: 0,
         serviceFee,
         clientTotalPrice: Math.max(0, results.totalFinal),
       };
@@ -1886,6 +1891,7 @@ function AppContent() {
         goodsCost,
         freightInsuranceCost,
         customsLocalCost,
+        processingFee: 0,
         serviceFee,
         clientTotalPrice: Math.max(0, results.totalFinal),
       };
@@ -1897,7 +1903,8 @@ function AppContent() {
       goodsCost: results.subtotalProdutos,
       freightInsuranceCost: results.valorFreteInt,
       customsLocalCost: results.valorDespacho + results.valorEnvioLocal + results.taxaLevantamento + extraLocal,
-      serviceFee: results.valorTaxaProc + results.valorComissao + agenciamentoFee,
+      processingFee: results.valorTaxaProc,
+      serviceFee: results.valorComissao + agenciamentoFee,
       clientTotalPrice: Math.max(0, results.totalFinal),
     };
   }, [
@@ -1945,10 +1952,10 @@ function AppContent() {
     setAccountingTaxRate(16);
     setPrincipalTaxBase('revenue');
     setSyncAccountingCosts(true);
-    setManualAccountingCosts({ goods: '', freight: '', customs: '', serviceFee: '', salePrice: '' });
+    setManualAccountingCosts({ goods: '', freight: '', customs: '', processing: '', serviceFee: '', salePrice: '' });
     setSyncClientFunds(true);
     setManualClientFunds('');
-    setPaidAccountingStages({ goods: true, freight: true, customs: true });
+    setPaidAccountingStages({ goods: true, freight: true, customs: true, processing: true });
     setCustomPaymentsMade('');
   };
 
@@ -2811,7 +2818,12 @@ function AppContent() {
                       </div>
                     ) : (
                       <div>
-                        <label className="label-corp">Taxa Proc. %</label>
+                        <label
+                          className="label-corp"
+                          title="Taxa de processamento / spread cambial (custo bancário de repasse — não entra na base de imposto da empresa)"
+                        >
+                          Taxa Proc. / Câmbio %
+                        </label>
                         <input 
                           type="number" step="any"
                           value={taxaProcessamento || ''} 
@@ -2822,7 +2834,12 @@ function AppContent() {
                     )}
                     {importType !== 'oficial' && (
                       <div>
-                        <label className="label-corp">Comissão %</label>
+                        <label
+                          className="label-corp"
+                          title="Taxa de comissão da empresa (base sobre a qual os impostos são deduzidos)"
+                        >
+                          Comissão %
+                        </label>
                         <input 
                           type="number" step="any"
                           value={comissaoServicos || ''} 
@@ -3956,18 +3973,41 @@ function AppContent() {
                         {accountingMode === 'agent' ? 'Agente (Pass-Through)' : 'Principal (Revenda)'}
                       </span>
                     </div>
+                    {accountingSummary.processingFee > 0 && (
+                      <div className="flex justify-between items-center text-xs font-semibold">
+                        <span className="text-white/50">Proc. / Câmbio (Repasse)</span>
+                        <span className="text-white/70 font-mono tabular-nums">
+                          {moeda} {formatoMoeda(accountingSummary.processingFee)}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex justify-between items-center text-xs font-semibold">
-                      <span className="text-white/50">Receita Reconhecida</span>
-                      <span className="text-emerald-400 font-mono tabular-nums">
+                      <span className="text-white/50">
+                        {accountingMode === 'agent' ? 'Comissão Bruta' : 'Receita Reconhecida'}
+                      </span>
+                      <span className="text-white font-mono tabular-nums">
                         {moeda} {formatoMoeda(accountingSummary.recognizableRevenue)}
                       </span>
                     </div>
                     <div className="flex justify-between items-center text-xs font-semibold">
-                      <span className="text-white/50">Imposto Est. ({accountingSummary.taxRate}%)</span>
+                      <span className="text-white/50">
+                        {accountingMode === 'agent'
+                          ? `Imposto s/ Comissão (${accountingSummary.taxRate}%)`
+                          : `Imposto Est. (${accountingSummary.taxRate}%)`}
+                      </span>
                       <span className="text-amber-300 font-mono tabular-nums">
+                        {accountingMode === 'agent' ? '− ' : ''}
                         {moeda} {formatoMoeda(accountingSummary.estimatedTax)}
                       </span>
                     </div>
+                    {accountingMode === 'agent' && (
+                      <div className="flex justify-between items-center text-xs font-semibold pt-1 border-t border-white/10">
+                        <span className="text-white/70">Comissão Líquida (Empresa)</span>
+                        <span className="text-emerald-400 font-mono font-bold tabular-nums">
+                          {moeda} {formatoMoeda(accountingSummary.netCommissionAfterTax)}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -6267,9 +6307,15 @@ function AppContent() {
                   <span>Subtotal de Mercadorias:</span>
                   <span className="font-bold text-[#0f172a]">{moeda} {formatoMoeda(results.subtotalProdutos)}</span>
                 </div>
+                {results.valorTaxaProc > 0 && (
+                  <div className="flex justify-between">
+                    <span>Taxa de Processamento / Câmbio (Spread):</span>
+                    <span className="font-bold text-[#0f172a]">{moeda} {formatoMoeda(results.valorTaxaProc)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between">
-                  <span>Taxas de Serviço (Proc/Com):</span>
-                  <span className="font-bold text-[#0f172a]">{moeda} {formatoMoeda(results.valorTaxaProc + results.valorComissao)}</span>
+                  <span>Comissão de Serviços:</span>
+                  <span className="font-bold text-[#0f172a]">{moeda} {formatoMoeda(results.valorComissao)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Taxa de Levantamento:</span>

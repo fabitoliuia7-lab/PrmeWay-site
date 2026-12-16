@@ -18,6 +18,7 @@ export interface SimulatorAccountingBreakdown {
   goodsCost: number;
   freightInsuranceCost: number;
   customsLocalCost: number;
+  processingFee: number;
   serviceFee: number;
   clientTotalPrice: number;
 }
@@ -29,6 +30,22 @@ interface JournalLine {
   accountLabel: string;
   debit: number;
   credit: number;
+}
+
+export interface ManualAccountingCosts {
+  goods: number | string;
+  freight: number | string;
+  customs: number | string;
+  processing: number | string;
+  serviceFee: number | string;
+  salePrice: number | string;
+}
+
+export interface PaidAccountingStages {
+  goods: boolean;
+  freight: boolean;
+  customs: boolean;
+  processing: boolean;
 }
 
 interface AgentPrincipalAccountingSectionProps {
@@ -43,30 +60,14 @@ interface AgentPrincipalAccountingSectionProps {
   simBreakdown: SimulatorAccountingBreakdown;
   syncCostsFromSim: boolean;
   onToggleSyncCosts: (sync: boolean) => void;
-  manualCosts: {
-    goods: number | string;
-    freight: number | string;
-    customs: number | string;
-    serviceFee: number | string;
-    salePrice: number | string;
-  };
-  onChangeManualCosts: (next: {
-    goods: number | string;
-    freight: number | string;
-    customs: number | string;
-    serviceFee: number | string;
-    salePrice: number | string;
-  }) => void;
+  manualCosts: ManualAccountingCosts;
+  onChangeManualCosts: (next: ManualAccountingCosts) => void;
   syncFundsWithTotal: boolean;
   onToggleSyncFunds: (sync: boolean) => void;
   manualClientFunds: number | string;
   onChangeManualClientFunds: (val: number | string) => void;
-  paidStages: {
-    goods: boolean;
-    freight: boolean;
-    customs: boolean;
-  };
-  onChangePaidStages: (next: { goods: boolean; freight: boolean; customs: boolean }) => void;
+  paidStages: PaidAccountingStages;
+  onChangePaidStages: (next: PaidAccountingStages) => void;
   customPaymentsMade: number | string;
   onChangeCustomPaymentsMade: (val: number | string) => void;
   onResetAccounting: () => void;
@@ -76,16 +77,10 @@ export function computeAccountingSummary(params: {
   accountingMode: AccountingMode;
   simBreakdown: SimulatorAccountingBreakdown;
   syncCostsFromSim: boolean;
-  manualCosts: {
-    goods: number | string;
-    freight: number | string;
-    customs: number | string;
-    serviceFee: number | string;
-    salePrice: number | string;
-  };
+  manualCosts: ManualAccountingCosts;
   syncFundsWithTotal: boolean;
   manualClientFunds: number | string;
-  paidStages: { goods: boolean; freight: boolean; customs: boolean };
+  paidStages: PaidAccountingStages;
   customPaymentsMade: number | string;
   taxRatePerc: number | string;
   principalTaxBase: PrincipalTaxBase;
@@ -99,12 +94,15 @@ export function computeAccountingSummary(params: {
   const customsCost = params.syncCostsFromSim
     ? Math.max(0, params.simBreakdown.customsLocalCost)
     : Math.max(0, Number(params.manualCosts.customs) || 0);
+  const processingFee = params.syncCostsFromSim
+    ? Math.max(0, params.simBreakdown.processingFee || 0)
+    : Math.max(0, Number(params.manualCosts.processing) || 0);
   const serviceFee = params.syncCostsFromSim
     ? Math.max(0, params.simBreakdown.serviceFee)
     : Math.max(0, Number(params.manualCosts.serviceFee) || 0);
 
   const totalLandedCost = goodsCost + freightCost + customsCost;
-  const fallbackClientTotal = totalLandedCost + serviceFee;
+  const fallbackClientTotal = totalLandedCost + processingFee + serviceFee;
   const totalClientCharge = params.syncCostsFromSim
     ? Math.max(0, params.simBreakdown.clientTotalPrice || fallbackClientTotal)
     : params.manualCosts.salePrice !== ''
@@ -118,7 +116,8 @@ export function computeAccountingSummary(params: {
   const paidGoods = params.paidStages.goods ? goodsCost : 0;
   const paidFreight = params.paidStages.freight ? freightCost : 0;
   const paidCustoms = params.paidStages.customs ? customsCost : 0;
-  const stagePaymentsTotal = paidGoods + paidFreight + paidCustoms;
+  const paidProcessing = params.paidStages.processing ? processingFee : 0;
+  const stagePaymentsTotal = paidGoods + paidFreight + paidCustoms + paidProcessing;
 
   const hasCustomPayments = String(params.customPaymentsMade).trim() !== '';
   const totalPaymentsMade = hasCustomPayments
@@ -127,13 +126,15 @@ export function computeAccountingSummary(params: {
 
   const netCashBalance = clientFundsReceived - totalPaymentsMade;
 
+  // Em Modo Agente, apenas a Comissão / Taxa de Serviço da empresa é receita.
+  // A taxa de processamento (spread/câmbio bancário) é custo de repasse e NÃO entra na receita nem na base de imposto.
   const recognizableRevenue =
     params.accountingMode === 'agent' ? serviceFee : totalClientCharge;
 
-  const passThroughAmount = totalLandedCost;
+  const passThroughAmount = totalLandedCost + processingFee;
   const remainingAgentLiability = clientFundsReceived - totalPaymentsMade - serviceFee;
 
-  const cogsAmount = totalLandedCost;
+  const cogsAmount = totalLandedCost + processingFee;
   const grossProfit = recognizableRevenue - cogsAmount;
   const grossMarginPerc =
     recognizableRevenue > 0 ? (grossProfit / recognizableRevenue) * 100 : 0;
@@ -147,11 +148,13 @@ export function computeAccountingSummary(params: {
       : recognizableRevenue;
 
   const estimatedTax = taxableBase * (taxRate / 100);
+  const netCommissionAfterTax = Math.max(0, serviceFee - estimatedTax);
 
   return {
     goodsCost,
     freightCost,
     customsCost,
+    processingFee,
     serviceFee,
     totalLandedCost,
     totalClientCharge,
@@ -159,6 +162,7 @@ export function computeAccountingSummary(params: {
     paidGoods,
     paidFreight,
     paidCustoms,
+    paidProcessing,
     hasCustomPayments,
     totalPaymentsMade,
     netCashBalance,
@@ -171,6 +175,7 @@ export function computeAccountingSummary(params: {
     taxRate,
     taxableBase,
     estimatedTax,
+    netCommissionAfterTax,
   };
 }
 
@@ -252,11 +257,11 @@ export const AgentPrincipalAccountingSection: React.FC<AgentPrincipalAccountingS
       credit: summary.clientFundsReceived,
     });
 
-    // (b) Pagamento ao fornecedor, frete e alfândega/local
+    // (b) Pagamento ao fornecedor, frete, alfândega e processamento/câmbio
     if (summary.hasCustomPayments) {
       lines.push({
         eventCode: 'B',
-        eventTitle: '(b) Pagamento Fornecedor, Frete & Alfândega',
+        eventTitle: '(b) Pagamento Fornecedor, Frete, Alfândega & Câmbio',
         accountCode: accountingMode === 'agent' ? '2180' : '2200',
         accountLabel:
           accountingMode === 'agent'
@@ -268,7 +273,7 @@ export const AgentPrincipalAccountingSection: React.FC<AgentPrincipalAccountingS
     } else {
       lines.push({
         eventCode: 'B',
-        eventTitle: '(b) Pagamento Fornecedor, Frete & Alfândega',
+        eventTitle: '(b) Pagamento Fornecedor, Frete, Alfândega & Câmbio',
         accountCode: accountingMode === 'agent' ? '2180' : '2200',
         accountLabel:
           accountingMode === 'agent'
@@ -279,7 +284,7 @@ export const AgentPrincipalAccountingSection: React.FC<AgentPrincipalAccountingS
       });
       lines.push({
         eventCode: 'B',
-        eventTitle: '(b) Pagamento Fornecedor, Frete & Alfândega',
+        eventTitle: '(b) Pagamento Fornecedor, Frete, Alfândega & Câmbio',
         accountCode: accountingMode === 'agent' ? '2180' : '2200',
         accountLabel:
           accountingMode === 'agent'
@@ -290,7 +295,7 @@ export const AgentPrincipalAccountingSection: React.FC<AgentPrincipalAccountingS
       });
       lines.push({
         eventCode: 'B',
-        eventTitle: '(b) Pagamento Fornecedor, Frete & Alfândega',
+        eventTitle: '(b) Pagamento Fornecedor, Frete, Alfândega & Câmbio',
         accountCode: accountingMode === 'agent' ? '2180' : '2200',
         accountLabel:
           accountingMode === 'agent'
@@ -299,34 +304,86 @@ export const AgentPrincipalAccountingSection: React.FC<AgentPrincipalAccountingS
         debit: summary.paidCustoms,
         credit: 0,
       });
+      if (summary.processingFee > 0 || summary.paidProcessing > 0) {
+        lines.push({
+          eventCode: 'B',
+          eventTitle: '(b) Pagamento Fornecedor, Frete, Alfândega & Câmbio',
+          accountCode: accountingMode === 'agent' ? '2180' : '2200',
+          accountLabel:
+            accountingMode === 'agent'
+              ? 'Repasse Taxa de Processamento / Câmbio — Spread (Passivo, s/ Imposto)'
+              : 'Taxa de Processamento / Câmbio — Spread (Incorporado no Custo)',
+          debit: summary.paidProcessing,
+          credit: 0,
+        });
+      }
     }
     lines.push({
       eventCode: 'B',
-      eventTitle: '(b) Pagamento Fornecedor, Frete & Alfândega',
+      eventTitle: '(b) Pagamento Fornecedor, Frete, Alfândega & Câmbio',
       accountCode: '1010',
       accountLabel: 'Bancos / Caixa Operacional (Saída de Caixa)',
       debit: 0,
       credit: summary.totalPaymentsMade,
     });
 
-    // (c) Reconhecimento da taxa de serviço (Agente) ou venda + CMV (Principal)
+    // (c) Reconhecimento da taxa de comissão (Agente) com dedução de imposto ou venda + CMV (Principal)
     if (accountingMode === 'agent') {
+      const deductedTax = Math.min(summary.serviceFee, summary.estimatedTax);
+      const excessTax = Math.max(0, summary.estimatedTax - deductedTax);
       lines.push({
         eventCode: 'C',
-        eventTitle: '(c) Reconhecimento da Comissão / Taxa de Serviço',
+        eventTitle: '(c) Comissão da Empresa & Dedução do Imposto',
         accountCode: '2180 / 1200',
-        accountLabel: 'Adiantamento de Cliente / Clientes c/c',
+        accountLabel: 'Adiantamento de Cliente / Clientes c/c (Comissão Bruta)',
         debit: summary.serviceFee,
         credit: 0,
       });
-      lines.push({
-        eventCode: 'C',
-        eventTitle: '(c) Reconhecimento da Comissão / Taxa de Serviço',
-        accountCode: '4010',
-        accountLabel: 'Receita de Serviços & Agenciamento (Comissão)',
-        debit: 0,
-        credit: summary.serviceFee,
-      });
+      if (deductedTax > 0) {
+        lines.push({
+          eventCode: 'C',
+          eventTitle: '(c) Comissão da Empresa & Dedução do Imposto',
+          accountCode: '4010',
+          accountLabel: 'Receita Líquida de Comissão / Serviços (Valor da Empresa)',
+          debit: 0,
+          credit: summary.netCommissionAfterTax,
+        });
+        lines.push({
+          eventCode: 'C',
+          eventTitle: '(c) Comissão da Empresa & Dedução do Imposto',
+          accountCode: '2430',
+          accountLabel: `Estado — Imposto Deduzido na Comissão (${summary.taxRate}%)`,
+          debit: 0,
+          credit: deductedTax,
+        });
+        if (excessTax > 0) {
+          lines.push({
+            eventCode: 'C',
+            eventTitle: '(c) Comissão da Empresa & Dedução do Imposto',
+            accountCode: '6810',
+            accountLabel: 'Encargo Fiscal Adicional s/ Comissão',
+            debit: excessTax,
+            credit: 0,
+          });
+          lines.push({
+            eventCode: 'C',
+            eventTitle: '(c) Comissão da Empresa & Dedução do Imposto',
+            accountCode: '2430',
+            accountLabel: 'Estado — Imposto Adicional a Pagar',
+            debit: 0,
+            credit: excessTax,
+          });
+        }
+      } else {
+        lines.push({
+          eventCode: 'C',
+          eventTitle: '(c) Comissão da Empresa & Dedução do Imposto',
+          accountCode: '4010',
+          accountLabel: 'Receita de Serviços & Agenciamento (Comissão da Empresa)',
+          debit: 0,
+          credit: summary.serviceFee,
+        });
+      }
     } else {
       lines.push({
         eventCode: 'C',
@@ -360,6 +417,24 @@ export const AgentPrincipalAccountingSection: React.FC<AgentPrincipalAccountingS
         debit: 0,
         credit: summary.cogsAmount,
       });
+      if (summary.estimatedTax > 0) {
+        lines.push({
+          eventCode: 'C',
+          eventTitle: '(c) Reconhecimento da Venda & CMV (COGS)',
+          accountCode: '6810',
+          accountLabel: `Imposto Estimado s/ Operação (${summary.taxRate}%)`,
+          debit: summary.estimatedTax,
+          credit: 0,
+        });
+        lines.push({
+          eventCode: 'C',
+          eventTitle: '(c) Reconhecimento da Venda & CMV (COGS)',
+          accountCode: '2430',
+          accountLabel: 'Estado — Impostos a Pagar',
+          debit: 0,
+          credit: summary.estimatedTax,
+        });
+      }
     }
 
     return lines;
@@ -434,7 +509,7 @@ export const AgentPrincipalAccountingSection: React.FC<AgentPrincipalAccountingS
               </span>
             </div>
             <p className={`text-[11px] leading-relaxed ${accountingMode === 'agent' ? 'text-white/80' : 'text-slate-500'}`}>
-              Fundos enviados pelo cliente para mercadoria, frete e alfândega são tratados como repasse/passivo (não são receita). Apenas a comissão/taxa de serviço conta como Receita.
+              Fundos do cliente para mercadoria, frete, alfândega e taxa de processamento/câmbio (spread) são tratados como repasse/passivo (não são receita). Apenas a taxa de comissão conta como Receita da empresa e base para dedução de impostos.
             </p>
           </button>
 
@@ -486,6 +561,7 @@ export const AgentPrincipalAccountingSection: React.FC<AgentPrincipalAccountingS
                     goods: Number(simBreakdown.goodsCost.toFixed(2)),
                     freight: Number(simBreakdown.freightInsuranceCost.toFixed(2)),
                     customs: Number(simBreakdown.customsLocalCost.toFixed(2)),
+                    processing: Number((simBreakdown.processingFee || 0).toFixed(2)),
                     serviceFee: Number(simBreakdown.serviceFee.toFixed(2)),
                     salePrice: Number(simBreakdown.clientTotalPrice.toFixed(2)),
                   });
@@ -498,8 +574,8 @@ export const AgentPrincipalAccountingSection: React.FC<AgentPrincipalAccountingS
           </label>
         </div>
 
-        {/* Separated 4 Cost Buckets (+ Sale Price when Principal Manual) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {/* Separated 5 Cost Buckets: Goods, Freight, Customs, FX/Processing Spread (Pass-Through), Company Commission */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           <div>
             <label className="label-corp">Fornecedor / Mercadoria ({moeda})</label>
             <input
@@ -546,10 +622,31 @@ export const AgentPrincipalAccountingSection: React.FC<AgentPrincipalAccountingS
           </div>
 
           <div>
-            <label className="label-corp">
-              {accountingMode === 'principal' && !syncCostsFromSim
-                ? `Taxa / Comissão (${moeda})`
-                : `Taxa de Serviço / Comissão (${moeda})`}
+            <label
+              className="label-corp"
+              title="Spread bancário / câmbio — custo de repasse externo, excluído da receita e da base tributável"
+            >
+              Proc. / Câmbio — Spread ({moeda})
+            </label>
+            <input
+              type="number"
+              step="any"
+              disabled={syncCostsFromSim}
+              value={syncCostsFromSim ? Number(summary.processingFee.toFixed(2)) || '' : manualCosts.processing}
+              onChange={(e) =>
+                onChangeManualCosts({ ...manualCosts, processing: e.target.value })
+              }
+              placeholder="0.00"
+              className="input-modern !py-2 !px-3 text-xs font-mono tabular-nums disabled:bg-slate-100 disabled:text-slate-600"
+            />
+          </div>
+
+          <div>
+            <label
+              className="label-corp"
+              title="Valor que efetivamente fica na empresa (base sobre a qual o imposto é deduzido em Modo Agente)"
+            >
+              Comissão da Empresa ({moeda})
             </label>
             <input
               type="number"
@@ -623,7 +720,7 @@ export const AgentPrincipalAccountingSection: React.FC<AgentPrincipalAccountingS
               step="any"
               value={customPaymentsMade}
               onChange={(e) => onChangeCustomPaymentsMade(e.target.value)}
-              placeholder={`Auto: ${formatoMoeda(summary.paidGoods + summary.paidFreight + summary.paidCustoms)}`}
+              placeholder={`Auto: ${formatoMoeda(summary.paidGoods + summary.paidFreight + summary.paidCustoms + summary.paidProcessing)}`}
               className="input-modern !py-2 !px-3 text-xs font-mono tabular-nums"
             />
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[11px] text-slate-600">
@@ -656,6 +753,16 @@ export const AgentPrincipalAccountingSection: React.FC<AgentPrincipalAccountingS
                   className="accent-corp-blue"
                 />
                 Alfândega
+              </label>
+              <label className="inline-flex items-center gap-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={paidStages.processing}
+                  disabled={summary.hasCustomPayments}
+                  onChange={(e) => onChangePaidStages({ ...paidStages, processing: e.target.checked })}
+                  className="accent-corp-blue"
+                />
+                Câmbio/Spread
               </label>
             </div>
           </div>
@@ -746,7 +853,7 @@ export const AgentPrincipalAccountingSection: React.FC<AgentPrincipalAccountingS
           </div>
           <p className="text-[11px] text-emerald-800/80">
             {accountingMode === 'agent'
-              ? 'Apenas Taxa de Serviço / Comissão'
+              ? 'Apenas Comissão da Empresa (exclui taxa proc./câmbio)'
               : 'Preço total cobrado ao cliente'}
           </p>
         </div>
@@ -760,7 +867,7 @@ export const AgentPrincipalAccountingSection: React.FC<AgentPrincipalAccountingS
               {moeda} {formatoMoeda(summary.passThroughAmount)}
             </div>
             <p className="text-[11px] text-slate-500 tabular-nums">
-              Passivo em custódia (após comissão): {moeda} {formatoMoeda(summary.remainingAgentLiability)}
+              Inclui Câmbio/Spread ({moeda} {formatoMoeda(summary.processingFee)}) · Em custódia: {moeda} {formatoMoeda(summary.remainingAgentLiability)}
             </p>
           </div>
         ) : (
@@ -775,7 +882,7 @@ export const AgentPrincipalAccountingSection: React.FC<AgentPrincipalAccountingS
               </span>
             </div>
             <p className="text-[11px] text-slate-500 tabular-nums">
-              CMV / COGS: {moeda} {formatoMoeda(summary.cogsAmount)}
+              CMV / COGS (incl. câmbio/spread): {moeda} {formatoMoeda(summary.cogsAmount)}
             </p>
           </div>
         )}
@@ -813,24 +920,34 @@ export const AgentPrincipalAccountingSection: React.FC<AgentPrincipalAccountingS
           </p>
         </div>
 
-        <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-1 sm:col-span-2">
+        <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-2 sm:col-span-2">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
             <Receipt size={12} className="text-corp-orange" />
-            Imposto Estimado ({summary.taxRate}% · Modo {accountingMode === 'agent' ? 'Agente' : 'Principal'})
+            {accountingMode === 'agent'
+              ? `Imposto Deduzido na Comissão (${summary.taxRate}% · Modo Agente)`
+              : `Imposto Estimado (${summary.taxRate}% · Modo Principal)`}
           </span>
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
             <div className="font-heading text-lg font-bold text-corp-orange tabular-nums">
+              {accountingMode === 'agent' ? '− ' : ''}
               {moeda} {formatoMoeda(summary.estimatedTax)}
             </div>
-            <span className="text-xs font-mono text-slate-600 tabular-nums">
-              Base Tributável: {moeda} {formatoMoeda(summary.taxableBase)}
-            </span>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono tabular-nums">
+              <span className="text-slate-600">
+                {accountingMode === 'agent' ? 'Base (Comissão):' : 'Base Tributável:'} {moeda} {formatoMoeda(summary.taxableBase)}
+              </span>
+              {accountingMode === 'agent' && (
+                <span className="font-bold text-emerald-700">
+                  Comissão Líquida: {moeda} {formatoMoeda(summary.netCommissionAfterTax)}
+                </span>
+              )}
+            </div>
           </div>
           <p className="text-[11px] text-slate-500">
             {accountingMode === 'agent'
-              ? 'Regra do Modo Agente: o imposto incide exclusivamente sobre a Comissão / Taxa de Serviço, protegendo os repasses do cliente.'
+              ? `Regra do Modo Agente: o imposto é deduzido exclusivamente sobre a Taxa de Comissão da empresa. A Taxa de Processamento / Câmbio (${moeda} ${formatoMoeda(summary.processingFee)}) corresponde a spread cambial de repasse e não sofre incidência fiscal nem entra como receita.`
               : principalTaxBase === 'gross_profit'
-              ? 'Regra do Modo Principal (Lucro Bruto): imposto estimado sobre a margem bruta após dedução do CMV (COGS).'
+              ? 'Regra do Modo Principal (Lucro Bruto): imposto estimado sobre a margem bruta após dedução do CMV (incl. taxa de câmbio/spread).'
               : 'Regra do Modo Principal (Receita Total): imposto aplicado sobre a faturação total cobrada ao cliente.'}
           </p>
         </div>
