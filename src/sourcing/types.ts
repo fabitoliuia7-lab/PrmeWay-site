@@ -53,6 +53,9 @@ export interface ProductItem {
   dimensions: ProductDimensions;
   weightKg: number;
   hsCode: string;
+  customsDutyRate?: number; // Direitos Aduaneiros (%)
+  vatRate?: number; // IVA (%)
+  iceRate?: number; // ICE - Imposto sobre Consumos Específicos (%)
   keywords: string[];
   images: string[];
   status: ProductStatus;

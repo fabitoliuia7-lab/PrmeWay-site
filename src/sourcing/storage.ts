@@ -887,6 +887,15 @@ export function sanitizeProductForFirestore(p: ProductItem): ProductItem {
     },
     weightKg: Math.max(0, Number(p.weightKg) || 0),
     hsCode: clampString(p.hsCode, 32),
+    customsDutyRate: p.customsDutyRate !== undefined && Number.isFinite(Number(p.customsDutyRate))
+      ? Math.min(100, Math.max(0, Number(p.customsDutyRate)))
+      : undefined,
+    vatRate: p.vatRate !== undefined && Number.isFinite(Number(p.vatRate))
+      ? Math.min(100, Math.max(0, Number(p.vatRate)))
+      : undefined,
+    iceRate: p.iceRate !== undefined && Number.isFinite(Number(p.iceRate))
+      ? Math.min(100, Math.max(0, Number(p.iceRate)))
+      : undefined,
     keywords: (p.keywords || []).filter(k => typeof k === 'string').slice(0, 50),
     images: cleanImages,
     status: allowedStatus.includes(p.status) ? p.status : 'ativo',

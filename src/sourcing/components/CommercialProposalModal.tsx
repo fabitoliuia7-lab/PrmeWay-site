@@ -46,6 +46,20 @@ export const CommercialProposalModal: React.FC<CommercialProposalModalProps> = (
   const estimatedCifUSD = totalMerchandiseUSD + freightUSD + insuranceUSD;
   const estimatedCifMZN = estimatedCifUSD * exchangeRate;
 
+  const hasProductTaxRates =
+    product?.customsDutyRate !== undefined ||
+    product?.vatRate !== undefined ||
+    (product?.iceRate !== undefined && product.iceRate > 0);
+  const dutyRatePerc = product?.customsDutyRate ?? 0;
+  const iceRatePerc = product?.iceRate ?? 0;
+  const vatRatePerc = product?.vatRate ?? 16;
+  const estimatedDutyUSD = hasProductTaxRates ? estimatedCifUSD * (dutyRatePerc / 100) : 0;
+  const estimatedIceUSD = hasProductTaxRates ? (estimatedCifUSD + estimatedDutyUSD) * (iceRatePerc / 100) : 0;
+  const estimatedVatUSD = hasProductTaxRates ? (estimatedCifUSD + estimatedDutyUSD + estimatedIceUSD) * (vatRatePerc / 100) : 0;
+  const totalCustomsTaxUSD = estimatedDutyUSD + estimatedIceUSD + estimatedVatUSD;
+  const totalWithCustomsUSD = estimatedCifUSD + totalCustomsTaxUSD;
+  const totalWithCustomsMZN = totalWithCustomsUSD * exchangeRate;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm overflow-y-auto">
       <div className="bg-white rounded-3xl p-6 sm:p-10 max-w-4xl w-full shadow-2xl relative my-8 max-h-[92vh] overflow-y-auto print:m-0 print:p-8 print:shadow-none print:max-w-none">
@@ -219,11 +233,11 @@ export const CommercialProposalModal: React.FC<CommercialProposalModalProps> = (
               </div>
             </div>
 
-            {/* Total Estimado CIF */}
+            {/* Total Estimado CIF & Impostos Aduaneiros */}
             <div className="bg-blue-50/70 p-4 rounded-xl border border-blue-100 text-xs space-y-2 flex flex-col justify-between">
               <div>
                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-corp-blue block mb-1">
-                  Resumo de Custos Estimados (Origem + Frete)
+                  Resumo de Custos Estimados (Origem + Frete{hasProductTaxRates ? ' + Alfândega' : ''})
                 </span>
                 <div className="flex justify-between py-1 border-b border-blue-200/50">
                   <span className="text-slate-600">Valor da Mercadoria (FOB):</span>
@@ -252,6 +266,46 @@ export const CommercialProposalModal: React.FC<CommercialProposalModalProps> = (
                     {estimatedCifMZN.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} MZN
                   </span>
                 </div>
+
+                {hasProductTaxRates && (
+                  <div className="pt-2 mt-2 border-t border-blue-200/70 space-y-1">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800 block">
+                      Estimativa Aduaneira Moçambique
+                    </span>
+                    <div className="flex justify-between text-[11px]">
+                      <span className="text-slate-600">Direitos Aduaneiros ({dutyRatePerc}%):</span>
+                      <span className="font-mono font-semibold text-slate-800">
+                        USD ${estimatedDutyUSD.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    {iceRatePerc > 0 && (
+                      <div className="flex justify-between text-[11px]">
+                        <span className="text-slate-600">ICE ({iceRatePerc}%):</span>
+                        <span className="font-mono font-semibold text-slate-800">
+                          USD ${estimatedIceUSD.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-[11px]">
+                      <span className="text-slate-600">IVA ({vatRatePerc}% s/ CIF+DA{iceRatePerc > 0 ? '+ICE' : ''}):</span>
+                      <span className="font-mono font-semibold text-slate-800">
+                        USD ${estimatedVatUSD.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-baseline pt-1 border-t border-blue-200/50">
+                      <span className="text-xs font-bold text-slate-900">Total Estimado (CIF + Impostos):</span>
+                      <span className="text-sm font-mono font-black text-emerald-700">
+                        USD ${totalWithCustomsUSD.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-[10px] text-slate-500">
+                      <span>Equivalente c/ Impostos (MZN):</span>
+                      <span className="font-mono font-bold text-slate-700">
+                        {totalWithCustomsMZN.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} MZN
+                      </span>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -259,7 +313,7 @@ export const CommercialProposalModal: React.FC<CommercialProposalModalProps> = (
           {/* Termos e Assinatura */}
           <div className="pt-6 border-t border-slate-200 text-[11px] text-slate-500 space-y-4">
             <p>
-              * Os impostos aduaneiros moçambicanos (Direitos Aduaneiros, IVA 16%, Taxa de Serviços Aduaneiros TSA) e despesas portuárias no terminal (Cornelder / Maputo Port) podem ser simulados na Calculadora Aduaneira PrimeWay ou apurados conforme despacho aduaneiro final.
+              * Os impostos aduaneiros moçambicanos (Direitos Aduaneiros{hasProductTaxRates ? ` ${dutyRatePerc}%` : ''}, IVA {hasProductTaxRates ? `${vatRatePerc}%` : '16%'}, Taxa de Serviços Aduaneiros TSA) e despesas portuárias no terminal (Cornelder / Maputo Port) podem ser simulados em detalhe na Calculadora Aduaneira PrimeWay ou confirmados no despacho aduaneiro final.
             </p>
 
             <div className="grid grid-cols-2 gap-12 pt-8">

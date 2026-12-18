@@ -22,7 +22,8 @@ import {
   Image as ImageIcon,
   CheckCircle2,
   FileImage,
-  Sparkles
+  Sparkles,
+  Landmark
 } from 'lucide-react';
 import { 
   ProductItem, 
@@ -34,6 +35,7 @@ import {
   ProductStatus 
 } from '../types';
 import { generateNextId } from '../idGenerator';
+import { obterTaxasPauta } from '../../pautaAduaneira';
 
 // Canvas-based image compressor for high performance & instant local rendering
 const compressImageFile = (file: File): Promise<string> => {
@@ -126,6 +128,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     dimensions: { lengthCm: 0, widthCm: 0, heightCm: 0, cbmUnit: 0 },
     weightKg: 0,
     hsCode: '',
+    customsDutyRate: undefined,
+    vatRate: 16,
+    iceRate: 0,
     keywords: [],
     images: [],
     status: 'ativo',
@@ -135,6 +140,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     moq: 1,
     defaultSupplierId: ''
   });
+  const [pautaFeedback, setPautaFeedback] = useState<string>('');
   const [keywordInput, setKeywordInput] = useState('');
   const [imageUrlInput, setImageUrlInput] = useState('');
 
@@ -225,6 +231,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       dimensions: { lengthCm: 0, widthCm: 0, heightCm: 0, cbmUnit: 0 },
       weightKg: 0,
       hsCode: '',
+      customsDutyRate: undefined,
+      vatRate: 16,
+      iceRate: 0,
       keywords: [],
       images: [],
       status: 'ativo',
@@ -235,6 +244,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       moq: 10,
       defaultSupplierId: suppliers[0]?.id || ''
     });
+    setPautaFeedback('');
     setKeywordInput('');
     setImageUrlInput('');
     setIsProductModalOpen(true);
@@ -252,6 +262,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
     setProductForm({
       ...prod,
+      customsDutyRate: prod.customsDutyRate,
+      vatRate: prod.vatRate ?? 16,
+      iceRate: prod.iceRate ?? 0,
       images: cleanImages,
       indicativePrice: prod.indicativePrice ?? bestRel?.indicativePrice ?? 10,
       currency: prod.currency ?? bestRel?.currency ?? 'USD',
@@ -259,9 +272,31 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       moq: prod.moq ?? bestRel?.moq ?? 10,
       defaultSupplierId: prod.defaultSupplierId ?? bestRel?.supplierId ?? (suppliers[0]?.id || '')
     });
+    setPautaFeedback('');
     setKeywordInput('');
     setImageUrlInput('');
     setIsProductModalOpen(true);
+  };
+
+  // Lookup Mozambique Pauta Aduaneira rates from HS Code or Product Name
+  const handleLookupPautaRates = () => {
+    const query = (productForm.hsCode || '').trim() || (productForm.namePt || '').trim() || (productForm.category || '').trim();
+    if (!query) {
+      setPautaFeedback('Preencha o Código HS ou o Nome em Português para consultar a Pauta Aduaneira.');
+      return;
+    }
+    const res = obterTaxasPauta(query);
+    const detectedHs = !productForm.hsCode?.trim() && /^\d{4}/.test(res.codigo) ? res.codigo : productForm.hsCode || '';
+    setProductForm(prev => ({
+      ...prev,
+      hsCode: detectedHs,
+      customsDutyRate: res.direitosPerc,
+      vatRate: res.ivaPerc,
+      iceRate: res.icePerc,
+    }));
+    setPautaFeedback(
+      `${res.encontrado ? 'Pauta MZ' : 'Estimativa Pauta'} (${res.codigo}): DA ${res.direitosPerc}% · IVA ${res.ivaPerc}%${res.icePerc > 0 ? ` · ICE ${res.icePerc}%` : ''} — ${res.descricao}`
+    );
   };
 
   // Auto calculate CBM
@@ -329,6 +364,18 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       dimensions: productForm.dimensions || { lengthCm: 0, widthCm: 0, heightCm: 0, cbmUnit: 0 },
       weightKg: Number(productForm.weightKg) || 0,
       hsCode: productForm.hsCode || '',
+      customsDutyRate:
+        productForm.customsDutyRate !== undefined && !isNaN(Number(productForm.customsDutyRate))
+          ? Math.min(100, Math.max(0, Number(productForm.customsDutyRate)))
+          : undefined,
+      vatRate:
+        productForm.vatRate !== undefined && !isNaN(Number(productForm.vatRate))
+          ? Math.min(100, Math.max(0, Number(productForm.vatRate)))
+          : undefined,
+      iceRate:
+        productForm.iceRate !== undefined && !isNaN(Number(productForm.iceRate)) && Number(productForm.iceRate) > 0
+          ? Math.min(100, Math.max(0, Number(productForm.iceRate)))
+          : 0,
       keywords: productForm.keywords || [],
       // Pure product photos only - never company logo!
       images: cleanImages,
@@ -818,6 +865,28 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         <span className="truncate">Fornecedor: <strong>{linkedSupplier?.companyName || 'Por definir'}</strong></span>
                       </div>
 
+                      {(product.customsDutyRate !== undefined || product.vatRate !== undefined) && (() => {
+                        const da = product.customsDutyRate ?? 0;
+                        const ice = product.iceRate ?? 0;
+                        const iva = product.vatRate ?? 16;
+                        const effRate = ((1 + da / 100) * (1 + ice / 100) * (1 + iva / 100) - 1) * 100;
+                        return (
+                          <div className="text-[10px] text-slate-600 border-t border-slate-200/60 pt-1.5 flex items-center justify-between gap-2">
+                            <span className="flex items-center gap-1 font-medium truncate">
+                              <Landmark size={11} className="text-corp-orange shrink-0" />
+                              <span>
+                                DA <strong className="font-mono text-slate-800">{da}%</strong>
+                                {ice > 0 && <> · ICE <strong className="font-mono text-slate-800">{ice}%</strong></>}
+                                {' '}· IVA <strong className="font-mono text-slate-800">{iva}%</strong>
+                              </span>
+                            </span>
+                            <span className="font-mono font-bold text-corp-orange shrink-0">
+                              Efet. {effRate.toFixed(1)}%
+                            </span>
+                          </div>
+                        );
+                      })()}
+
                       <div className="pt-1 flex items-center justify-between border-t border-slate-200/60 gap-2">
                         <button
                           type="button"
@@ -847,6 +916,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         <span>ID interno: <strong className="font-mono text-slate-700">{product.id}</strong></span>
                         <span>Categoria: {product.category}</span>
                         <span>HS: <strong className="font-mono text-slate-700">{product.hsCode || 'N/D'}</strong></span>
+                        <span>Direitos Aduan.: <strong className="font-mono text-slate-700">{product.customsDutyRate !== undefined ? `${product.customsDutyRate}%` : 'N/D'}</strong></span>
+                        <span>IVA: <strong className="font-mono text-slate-700">{product.vatRate !== undefined ? `${product.vatRate}%` : '16% (Padrão)'}</strong></span>
+                        {product.iceRate !== undefined && product.iceRate > 0 && (
+                          <span>ICE: <strong className="font-mono text-slate-700">{product.iceRate}%</strong></span>
+                        )}
                         <span>Peso: {product.weightKg ? `${product.weightKg} kg` : 'N/D'}</span>
                         <span>CBM: {product.dimensions.cbmUnit ? `${product.dimensions.cbmUnit} m³` : 'N/D'}</span>
                         {product.nameEn && <span>Nome EN: {product.nameEn}</span>}
@@ -1009,6 +1083,174 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-corp-blue"
                   />
                 </div>
+              </div>
+
+              {/* Taxas Aduaneiras & IVA (Moçambique) */}
+              <div className="space-y-3 p-4 bg-amber-50/50 rounded-2xl border border-amber-200/80">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-corp-blue flex items-center gap-1.5">
+                    <Landmark size={14} className="text-corp-orange" />
+                    Taxas Aduaneiras (Direitos &amp; IVA — Moçambique)
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={handleLookupPautaRates}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-corp-blue text-white hover:bg-corp-blue-light text-[11px] font-bold transition-colors cursor-pointer"
+                    title="Consulta automaticamente a Pauta Aduaneira de Moçambique pelo Código HS ou Nome do Produto"
+                  >
+                    <Sparkles size={12} />
+                    Consultar Pauta MZ
+                  </button>
+                </div>
+
+                {pautaFeedback && (
+                  <div className="text-[11px] text-slate-700 bg-white border border-amber-200 rounded-xl px-3 py-2">
+                    {pautaFeedback}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  {/* Direitos Aduaneiros (%) */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-1">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Direitos Aduaneiros (%)
+                      </label>
+                      <div className="flex items-center gap-1">
+                        {[0, 5, 7.5, 20].map(rate => (
+                          <button
+                            key={rate}
+                            type="button"
+                            onClick={() => setProductForm({ ...productForm, customsDutyRate: rate })}
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border cursor-pointer transition-colors ${
+                              productForm.customsDutyRate === rate
+                                ? 'bg-corp-blue text-white border-corp-blue'
+                                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                            }`}
+                          >
+                            {rate}%
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      max="100"
+                      value={productForm.customsDutyRate ?? ''}
+                      onChange={e =>
+                        setProductForm({
+                          ...productForm,
+                          customsDutyRate:
+                            e.target.value === ''
+                              ? undefined
+                              : Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)),
+                        })
+                      }
+                      placeholder="Ex: 20"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono font-bold bg-white focus:outline-none focus:border-corp-blue"
+                    />
+                  </div>
+
+                  {/* IVA (%) */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-1">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        IVA (%)
+                      </label>
+                      <div className="flex items-center gap-1">
+                        {[
+                          { val: 16, label: '16%' },
+                          { val: 0, label: '0% Isento' },
+                        ].map(preset => (
+                          <button
+                            key={preset.val}
+                            type="button"
+                            onClick={() => setProductForm({ ...productForm, vatRate: preset.val })}
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border cursor-pointer transition-colors ${
+                              productForm.vatRate === preset.val
+                                ? 'bg-corp-blue text-white border-corp-blue'
+                                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      max="100"
+                      value={productForm.vatRate ?? ''}
+                      onChange={e =>
+                        setProductForm({
+                          ...productForm,
+                          vatRate:
+                            e.target.value === ''
+                              ? undefined
+                              : Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)),
+                        })
+                      }
+                      placeholder="16"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono font-bold bg-white focus:outline-none focus:border-corp-blue"
+                    />
+                  </div>
+
+                  {/* ICE (%) opcional */}
+                  <div className="space-y-1.5">
+                    <label
+                      className="block text-xs font-semibold text-slate-700"
+                      title="Imposto sobre Consumos Específicos (aplicável apenas a bens especiais como bebidas, tabaco ou certos veículos)"
+                    >
+                      ICE (%) <span className="text-[10px] font-normal text-slate-400">(Opcional)</span>
+                    </label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      max="100"
+                      value={productForm.iceRate ?? ''}
+                      onChange={e =>
+                        setProductForm({
+                          ...productForm,
+                          iceRate:
+                            e.target.value === ''
+                              ? 0
+                              : Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)),
+                        })
+                      }
+                      placeholder="0"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono bg-white focus:outline-none focus:border-corp-blue"
+                    />
+                  </div>
+                </div>
+
+                {(() => {
+                  const da = Number(productForm.customsDutyRate) || 0;
+                  const iva = productForm.vatRate !== undefined ? Number(productForm.vatRate) || 0 : 0;
+                  const ice = Number(productForm.iceRate) || 0;
+                  const effectiveRate = ((1 + da / 100) * (1 + ice / 100) * (1 + iva / 100) - 1) * 100;
+                  const unitPrice = Number(productForm.indicativePrice) || 0;
+                  const estUnitTax = unitPrice * (effectiveRate / 100);
+                  return (
+                    <div className="p-2.5 bg-white border border-amber-200/70 rounded-xl flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="text-slate-600">
+                        Carga fiscal aduaneira efetiva s/ CIF (em cascata: DA {da}%{ice > 0 ? ` + ICE ${ice}%` : ''} + IVA {iva}%):
+                      </span>
+                      <div className="flex items-center gap-3 font-mono">
+                        <strong className="text-corp-orange text-xs">{effectiveRate.toFixed(2)}%</strong>
+                        {unitPrice > 0 && (
+                          <span className="text-slate-500">
+                            (≈ {productForm.currency || 'USD'} {estUnitTax.toFixed(2)}/{productForm.priceUnit || 'un'} s/ FOB)
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Dimensões e CBM */}

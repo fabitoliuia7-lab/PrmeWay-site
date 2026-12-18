@@ -607,6 +607,7 @@ function AppContent() {
   const [taxasPortuarias, setTaxasPortuarias] = useState<number | string>(0); // NOVO
   const [tipoTransporte, setTipoTransporte] = useState('maritimo');
   const [taxasAduaneiras, setTaxasAduaneiras] = useState<number | string>(0);
+  const [ivaAduaneiro, setIvaAduaneiro] = useState<number | string>(16);
   const [freteInternacional, setFreteInternacional] = useState<number | string>(0);
   const [taxaEnvioLocal, setTaxaEnvioLocal] = useState<number | string>(0);
   const [destinoEntrega, setDestinoEntrega] = useState<string>('nenhum');
@@ -1012,6 +1013,9 @@ function AppContent() {
     weightKg: number;
     cbm: number;
     hsCode?: string;
+    customsDutyRate?: number;
+    vatRate?: number;
+    iceRate?: number;
     freightEstimateUSD?: number;
     supplierName?: string;
     imageUrl?: string;
@@ -1043,6 +1047,15 @@ function AppContent() {
     setCalcMode('geral');
     if (data.freightEstimateUSD && data.freightEstimateUSD > 0) {
       setFreteInternacional(data.freightEstimateUSD);
+    }
+    if (data.customsDutyRate !== undefined || data.vatRate !== undefined) {
+      setImportType('oficial');
+      if (data.customsDutyRate !== undefined) {
+        setTaxasAduaneiras(data.customsDutyRate);
+      }
+      if (data.vatRate !== undefined) {
+        setIvaAduaneiro(data.vatRate);
+      }
     }
 
     navigateTo('landing', 'simulador');
@@ -1792,8 +1805,9 @@ function AppContent() {
         const taxaDireitos = (Number(taxasAduaneiras) || 0) / 100;
         const valorDireitos = valorCifSimulado * taxaDireitos;
         
-        // IVA (16% sobre CIF + Direitos)
-        const valorIva = (valorCifSimulado + valorDireitos) * 0.16;
+        // IVA Aduaneiro (% configurável sobre CIF + Direitos, padrão 16% em Moçambique)
+        const taxaIva = (Number(ivaAduaneiro) || 0) / 100;
+        const valorIva = (valorCifSimulado + valorDireitos) * taxaIva;
         
         // Total Despacho = Direitos + IVA + Taxas Portuárias (Terceiros/Kudumba/etc)
         valorDespacho = valorDireitos + valorIva + (Number(taxasPortuarias) || 0);
@@ -1847,7 +1861,7 @@ function AppContent() {
       totalFinal,
       couponCodeApplied: activeCoupon?.code
     };
-  }, [produtos, taxaProcessamento, comissaoServicos, taxaLevantamento, tipoTransporte, taxasAduaneiras, freteInternacional, taxaEnvioLocal, calcularRevenda, margemLucro, custosAdicionais, moeda, taxaCambio, aplicarMargemSeguranca, destinoEntrega, taxaEntregaCBM, destinoRodoviario, activeCoupon, calcMode, veiculoResults, contentorResults, importType, honorariosAgenciamento, taxasPortuarias]);
+  }, [produtos, taxaProcessamento, comissaoServicos, taxaLevantamento, tipoTransporte, taxasAduaneiras, ivaAduaneiro, freteInternacional, taxaEnvioLocal, calcularRevenda, margemLucro, custosAdicionais, moeda, taxaCambio, aplicarMargemSeguranca, destinoEntrega, taxaEntregaCBM, destinoRodoviario, activeCoupon, calcMode, veiculoResults, contentorResults, importType, honorariosAgenciamento, taxasPortuarias]);
 
   const accountingSimBreakdown = useMemo((): SimulatorAccountingBreakdown => {
     const isMzn = moeda === 'MZN';
@@ -2043,6 +2057,7 @@ function AppContent() {
       setComissaoServicos(0);
       setTaxaLevantamento(0);
       setTaxasAduaneiras(0);
+      setIvaAduaneiro(16);
       setFreteInternacional(0);
       setTaxaEnvioLocal(0);
       setAplicarMargemSeguranca(false);
@@ -3786,6 +3801,16 @@ function AppContent() {
                             type="number" step="any"
                             value={taxasAduaneiras || ''} 
                             onChange={(e) => setTaxasAduaneiras(e.target.value)}
+                            className="input-modern !py-2.5 !px-3 text-xs" 
+                          />
+                        </div>
+                        <div>
+                          <label className="label-corp">IVA Aduaneiro (%)</label>
+                          <input 
+                            type="number" step="any" min="0" max="100"
+                            value={ivaAduaneiro === '' ? '' : ivaAduaneiro} 
+                            onChange={(e) => setIvaAduaneiro(e.target.value)}
+                            placeholder="16"
                             className="input-modern !py-2.5 !px-3 text-xs" 
                           />
                         </div>
@@ -6395,7 +6420,7 @@ function AppContent() {
                   <div className="bg-amber-50 border border-amber-200 text-amber-900 p-5 rounded-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 sm:gap-4 overflow-hidden">
                     <div>
                       <span className="font-bold uppercase tracking-widest text-xs block mb-1">Estimativa de Despacho (Destino)</span>
-                      <span className="text-[10px] text-amber-700 block">Direitos Aduaneiros ({Number(taxasAduaneiras) || 0}%), IVA (16%) e Taxas Portuárias (para fechar o DU)</span>
+                      <span className="text-[10px] text-amber-700 block">Direitos Aduaneiros ({Number(taxasAduaneiras) || 0}%), IVA ({Number(ivaAduaneiro) || 0}%) e Taxas Portuárias (para fechar o DU)</span>
                     </div>
                     <span className="text-xl font-black tracking-tight break-all sm:break-words">
                       {moeda} {formatoMoeda(results.valorDespacho)}

@@ -72,6 +72,9 @@ export interface SourcingModuleProps {
     weightKg: number;
     cbm: number;
     hsCode?: string;
+    customsDutyRate?: number;
+    vatRate?: number;
+    iceRate?: number;
     freightEstimateUSD?: number;
     supplierName?: string;
     imageUrl?: string;
@@ -505,6 +508,9 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
       weightKg: product.weightKg || 1,
       cbm: product.dimensions?.cbmUnit || 0.05,
       hsCode: product.hsCode,
+      customsDutyRate: product.customsDutyRate,
+      vatRate: product.vatRate,
+      iceRate: product.iceRate,
       supplierName,
       imageUrl: productImage
     });
@@ -534,6 +540,9 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
       weightKg: product?.weightKg || 5,
       cbm: product?.dimensions?.cbmUnit || 0.1,
       hsCode: product?.hsCode,
+      customsDutyRate: product?.customsDutyRate,
+      vatRate: product?.vatRate,
+      iceRate: product?.iceRate,
       freightEstimateUSD: quote.estimatedFreightUSD,
       supplierName: supplier?.companyName,
       imageUrl: productImage
