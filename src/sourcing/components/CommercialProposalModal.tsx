@@ -2,15 +2,11 @@ import React from 'react';
 import { 
   X, 
   Printer, 
-  Download, 
-  Building2, 
-  Globe2, 
-  ShieldCheck, 
-  CheckCircle2, 
-  Calendar,
-  FileText
+  FileText,
+  Save
 } from 'lucide-react';
 import { Quotation, SourcingOrder, Supplier, ProductItem, SourcingClient, SourcingSettings } from '../types';
+import { logoBase64 } from '../../logoBase64';
 
 interface CommercialProposalModalProps {
   isOpen: boolean;
@@ -21,6 +17,7 @@ interface CommercialProposalModalProps {
   client?: SourcingClient;
   settings: SourcingSettings;
   onClose: () => void;
+  onSaveToHistory?: () => void;
 }
 
 export const CommercialProposalModal: React.FC<CommercialProposalModalProps> = ({
@@ -31,7 +28,8 @@ export const CommercialProposalModal: React.FC<CommercialProposalModalProps> = (
   product,
   client,
   settings,
-  onClose
+  onClose,
+  onSaveToHistory
 }) => {
   if (!isOpen) return null;
 
@@ -71,14 +69,25 @@ export const CommercialProposalModal: React.FC<CommercialProposalModalProps> = (
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {onSaveToHistory && (
+              <button
+                type="button"
+                onClick={onSaveToHistory}
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-[#b94f22] text-white rounded-xl text-xs font-bold hover:bg-[#a0431c] transition-colors shadow cursor-pointer"
+              >
+                <Save size={14} /> Guardar no Histórico / Multi-Produto
+              </button>
+            )}
             <button
+              type="button"
               onClick={handlePrint}
               className="flex items-center gap-1.5 px-4 py-2 bg-corp-blue text-white rounded-xl text-xs font-bold hover:bg-corp-blue-light transition-colors shadow cursor-pointer"
             >
               <Printer size={14} /> Imprimir / Salvar em PDF
             </button>
             <button
+              type="button"
               onClick={onClose}
               className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition-colors cursor-pointer"
             >
@@ -93,9 +102,9 @@ export const CommercialProposalModal: React.FC<CommercialProposalModalProps> = (
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b-2 border-slate-900 pb-6">
             <div className="flex items-center gap-3">
               <img 
-                src="/IMG-20260215-WA0003.jpg" 
+                src={logoBase64} 
                 alt="PrimeWay Logistics" 
-                className="w-14 h-14 rounded-xl object-contain border border-slate-200 shadow-sm"
+                className="w-14 h-14 rounded-xl object-contain border border-slate-200 shadow-sm bg-white p-0.5"
               />
               <div>
                 <h1 className="font-heading font-black text-2xl tracking-tight text-slate-900">

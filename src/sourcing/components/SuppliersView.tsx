@@ -29,6 +29,7 @@ import {
   OriginPlatform 
 } from '../types';
 import { generateNextId } from '../idGenerator';
+import { useUiFeedback } from '../../components/UiFeedbackContext';
 
 interface SuppliersViewProps {
   suppliers: Supplier[];
@@ -43,6 +44,8 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
   onSaveSupplier,
   onDeleteSupplier
 }) => {
+  const { toastSuccess, toastWarning, confirm } = useUiFeedback();
+
   // Filters & Search
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCity, setSelectedCity] = useState('todas');
@@ -150,7 +153,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
   // Add Contact to current supplier
   const handleAddContact = () => {
     if (!newContact.name?.trim()) {
-      alert('Por favor informe o nome do contacto.');
+      toastWarning('Por favor informe o nome do contacto.');
       return;
     }
     const currentId = formData.id || 'FOR-TEMP';
@@ -191,7 +194,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.companyName?.trim()) {
-      alert('Por favor, informe o nome da empresa.');
+      toastWarning('Por favor, informe o nome da empresa.');
       return;
     }
 
@@ -220,6 +223,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
 
     onSaveSupplier(supplierToSave, updatedContacts);
     setIsModalOpen(false);
+    toastSuccess(editingSupplier ? `Fornecedor ${supplierToSave.id} atualizado.` : `Fornecedor ${supplierToSave.id} registado.`);
   };
 
   return (
@@ -503,9 +507,16 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                             <Edit3 size={15} />
                           </button>
                           <button
-                            onClick={() => {
-                              if (window.confirm(`Tem a certeza que deseja excluir o fornecedor ${supplier.id} (${supplier.companyName})?`)) {
+                            onClick={async () => {
+                              const ok = await confirm({
+                                title: 'Excluir Fornecedor',
+                                message: `Tem a certeza que deseja excluir o fornecedor ${supplier.id} (${supplier.companyName})?`,
+                                confirmLabel: 'Excluir',
+                                tone: 'danger',
+                              });
+                              if (ok) {
                                 onDeleteSupplier(supplier.id);
+                                toastSuccess(`Fornecedor ${supplier.id} removido.`);
                               }
                             }}
                             className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"

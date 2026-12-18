@@ -22,7 +22,10 @@ import {
   SourcingOrder,
   Quotation,
   SourcingDocument,
-  SourcingConfig
+  SourcingConfig,
+  CommercialProposal,
+  CommercialProposalItem,
+  CommercialProposalStatus
 } from './types';
 import { generateNextId } from './idGenerator';
 
@@ -86,6 +89,7 @@ export const SOURCING_COLLECTIONS = {
   orders: 'sourcing_orders',
   quotes: 'sourcing_quotations',
   documents: 'sourcing_documents',
+  proposals: 'sourcing_proposals',
   settings: 'sourcing_settings',
 } as const;
 
@@ -720,6 +724,7 @@ export interface SourcingStore {
   orders: SourcingOrder[];
   quotes: Quotation[];
   documents: SourcingDocument[];
+  proposals: CommercialProposal[];
   config: SourcingConfig;
   settings: SourcingConfig;
 }
@@ -756,6 +761,7 @@ export function getInitialSourcingStore(): SourcingStore {
     orders: loadFromLocal<SourcingOrder[]>('orders', INITIAL_ORDERS),
     quotes: loadFromLocal<Quotation[]>('quotes', INITIAL_QUOTES),
     documents: loadFromLocal<SourcingDocument[]>('documents', INITIAL_DOCUMENTS),
+    proposals: loadFromLocal<CommercialProposal[]>('proposals', []),
     config: loadedConfig,
     settings: loadedConfig
   };
@@ -774,6 +780,7 @@ export function saveSourcingData(store: SourcingStore): void {
   saveToLocal('orders', store.orders);
   saveToLocal('quotes', store.quotes);
   saveToLocal('documents', store.documents);
+  saveToLocal('proposals', store.proposals || []);
   saveToLocal('config', store.settings || store.config);
 }
 
@@ -787,6 +794,7 @@ export function resetToDefaultSeed(): SourcingStore {
     orders: INITIAL_ORDERS,
     quotes: INITIAL_QUOTES,
     documents: INITIAL_DOCUMENTS,
+    proposals: [],
     config: DEFAULT_CONFIG,
     settings: DEFAULT_CONFIG
   };
@@ -1037,6 +1045,77 @@ export function sanitizeDocumentForFirestore(d: SourcingDocument): SourcingDocum
     description: d.description !== undefined ? clampString(d.description, 2000) : undefined,
     uploadedAt: clampString(d.uploadedAt || new Date().toISOString(), 64),
     notes: d.notes !== undefined ? clampString(d.notes, 2000) : undefined,
+  });
+}
+
+export function sanitizeProposalForFirestore(p: CommercialProposal): CommercialProposal {
+  const allowedStatus: CommercialProposalStatus[] = ['rascunho', 'enviada', 'aprovada', 'recusada', 'expirada'];
+  const allowedIncoterms = ['EXW', 'FOB', 'CIF', 'DDP'];
+
+  const sanitizedItems: CommercialProposalItem[] = (p.items || []).slice(0, 50).map((item, idx) =>
+    stripUndefined({
+      id: clampString(item.id || `ITEM-${idx + 1}`, 64),
+      productId: item.productId ? clampString(item.productId, 128) : undefined,
+      name: clampString(item.name || 'Produto', 300),
+      description: clampString(item.description, 1000),
+      hsCode: clampString(item.hsCode, 32),
+      unit: clampString(item.unit || 'unidade', 32),
+      quantity: Math.max(0, Number(item.quantity) || 0),
+      unitPriceUSD: Math.max(0, Number(item.unitPriceUSD) || 0),
+      cbmUnit: Math.max(0, Number(item.cbmUnit) || 0),
+      weightKg: Math.max(0, Number(item.weightKg) || 0),
+      customsDutyRate: Math.min(100, Math.max(0, Number(item.customsDutyRate) || 0)),
+      iceRate: Math.min(100, Math.max(0, Number(item.iceRate) || 0)),
+      vatRate: Math.min(100, Math.max(0, Number(item.vatRate) || 0)),
+      lineMerchandiseUSD: Math.max(0, Number(item.lineMerchandiseUSD) || 0),
+      lineDutyUSD: Math.max(0, Number(item.lineDutyUSD) || 0),
+      lineIceUSD: Math.max(0, Number(item.lineIceUSD) || 0),
+      lineVatUSD: Math.max(0, Number(item.lineVatUSD) || 0),
+    })
+  );
+
+  const safeId = clampString(p.id, 128).replace(/[^a-zA-Z0-9_-]/g, '-');
+  const nowIso = new Date().toISOString();
+
+  return stripUndefined({
+    id: safeId || `PROP-${Date.now()}`,
+    proposalNumber: clampString(p.proposalNumber || safeId, 64),
+    title: clampString(p.title || 'Proposta Comercial', 300),
+    status: allowedStatus.includes(p.status) ? p.status : 'rascunho',
+    clientId: p.clientId ? clampString(p.clientId, 128) : undefined,
+    crmClientId: p.crmClientId ? clampString(p.crmClientId, 128) : null,
+    clientName: clampString(p.clientName || p.clientCompany || 'Cliente', 200),
+    clientCompany: clampString(p.clientCompany, 300),
+    clientNuit: clampString(p.clientNuit, 64),
+    clientEmail: sanitizeOptionalEmail(p.clientEmail),
+    clientPhone: clampString(p.clientPhone, 64),
+    clientCity: clampString(p.clientCity, 120),
+    incoterm: allowedIncoterms.includes(p.incoterm) ? p.incoterm : 'CIF',
+    loadingPort: clampString(p.loadingPort, 150),
+    destinationPort: clampString(p.destinationPort, 150),
+    exchangeRateUsdMzn: Math.max(1, Number(p.exchangeRateUsdMzn) || 64),
+    freightUSD: Math.max(0, Number(p.freightUSD) || 0),
+    insuranceUSD: Math.max(0, Number(p.insuranceUSD) || 0),
+    serviceFeeUSD: Math.max(0, Number(p.serviceFeeUSD) || 0),
+    localClearanceUSD: Math.max(0, Number(p.localClearanceUSD) || 0),
+    includeCustomsTaxes: Boolean(p.includeCustomsTaxes),
+    paymentTerms: clampString(p.paymentTerms, 500),
+    validityDate: clampString(p.validityDate, 64),
+    deliveryEstimateDays: Math.max(0, Number(p.deliveryEstimateDays) || 0),
+    notes: clampString(p.notes, 4000),
+    items: sanitizedItems,
+    subtotalMerchandiseUSD: Math.max(0, Number(p.subtotalMerchandiseUSD) || 0),
+    totalCifUSD: Math.max(0, Number(p.totalCifUSD) || 0),
+    totalCustomsTaxesUSD: Math.max(0, Number(p.totalCustomsTaxesUSD) || 0),
+    grandTotalUSD: Math.max(0, Number(p.grandTotalUSD) || 0),
+    grandTotalMZN: Math.max(0, Number(p.grandTotalMZN) || 0),
+    totalCbm: Math.max(0, Number(p.totalCbm) || 0),
+    totalWeightKg: Math.max(0, Number(p.totalWeightKg) || 0),
+    convertedSaleId: p.convertedSaleId ? clampString(p.convertedSaleId, 128) : null,
+    trackingCode: p.trackingCode ? clampString(p.trackingCode, 64) : null,
+    createdBy: clampString(p.createdBy || auth.currentUser?.email || '', 254),
+    createdAt: clampString(p.createdAt || nowIso, 64),
+    updatedAt: clampString(p.updatedAt || nowIso, 64),
   });
 }
 
@@ -1488,6 +1567,7 @@ export async function loadSourcingFromFirestore(): Promise<{
       ordSnap,
       quoteSnap,
       docSnap,
+      propSnap,
       cfgSnap,
       crmClients,
     ] = await Promise.all([
@@ -1499,6 +1579,7 @@ export async function loadSourcingFromFirestore(): Promise<{
       getDocs(collection(db, SOURCING_COLLECTIONS.orders)),
       getDocs(collection(db, SOURCING_COLLECTIONS.quotes)),
       getDocs(collection(db, SOURCING_COLLECTIONS.documents)),
+      getDocs(collection(db, SOURCING_COLLECTIONS.proposals)),
       getDoc(doc(db, SOURCING_COLLECTIONS.settings, 'default')),
       loadCrmClientsForSourcing(),
     ]);
@@ -1512,6 +1593,7 @@ export async function loadSourcingFromFirestore(): Promise<{
       !ordSnap.empty ||
       !quoteSnap.empty ||
       !docSnap.empty ||
+      !propSnap.empty ||
       cfgSnap.exists();
 
     if (!hasAnyCloudData) {
@@ -1547,6 +1629,7 @@ export async function loadSourcingFromFirestore(): Promise<{
       orders: sortByCreatedDesc(ordSnap.docs.map(d => d.data() as SourcingOrder)),
       quotes: sortByCreatedDesc(quoteSnap.docs.map(d => d.data() as Quotation)),
       documents: sortByCreatedDesc(docSnap.docs.map(d => d.data() as SourcingDocument)),
+      proposals: sortByCreatedDesc(propSnap.docs.map(d => d.data() as CommercialProposal)),
       config: loadedConfig,
       settings: loadedConfig,
     };
@@ -1701,6 +1784,37 @@ export async function removeDocumentFromFirestore(docId: string): Promise<void> 
     await deleteDoc(doc(db, SOURCING_COLLECTIONS.documents, docId));
   } catch (error) {
     handleSourcingFirestoreError(error, SourcingOperationType.DELETE, path);
+  }
+}
+
+export async function persistProposal(proposal: CommercialProposal): Promise<CommercialProposal> {
+  const clean = sanitizeProposalForFirestore(proposal);
+  const path = `${SOURCING_COLLECTIONS.proposals}/${clean.id}`;
+  try {
+    await setDoc(doc(db, SOURCING_COLLECTIONS.proposals, clean.id), clean);
+    return clean;
+  } catch (error) {
+    handleSourcingFirestoreError(error, SourcingOperationType.WRITE, path);
+  }
+}
+
+export async function removeProposalFromFirestore(proposalId: string): Promise<void> {
+  const path = `${SOURCING_COLLECTIONS.proposals}/${proposalId}`;
+  try {
+    await deleteDoc(doc(db, SOURCING_COLLECTIONS.proposals, proposalId));
+  } catch (error) {
+    handleSourcingFirestoreError(error, SourcingOperationType.DELETE, path);
+  }
+}
+
+export async function loadProposalsFromFirestore(): Promise<CommercialProposal[]> {
+  try {
+    const snap = await getDocs(collection(db, SOURCING_COLLECTIONS.proposals));
+    return snap.docs
+      .map(d => d.data() as CommercialProposal)
+      .sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
+  } catch (error) {
+    handleSourcingFirestoreError(error, SourcingOperationType.LIST, SOURCING_COLLECTIONS.proposals);
   }
 }
 

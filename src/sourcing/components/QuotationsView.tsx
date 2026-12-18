@@ -28,6 +28,7 @@ import {
   QuotationStatus 
 } from '../types';
 import { generateNextId } from '../idGenerator';
+import { useUiFeedback } from '../../components/UiFeedbackContext';
 
 interface QuotationsViewProps {
   quotes: Quotation[];
@@ -56,6 +57,7 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
   onSendQuoteToCalculator,
   onNavigateToCompare
 }) => {
+  const { toastSuccess, toastWarning, confirm } = useUiFeedback();
   const [searchTerm, setSearchTerm] = useState('');
   const [orderFilter, setOrderFilter] = useState<string>(selectedOrderIdFilter || 'todos');
   const [statusFilter, setStatusFilter] = useState<string>('todos');
@@ -157,7 +159,7 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.orderId || !formData.supplierId || !formData.productId) {
-      alert('Selecione o pedido, o fornecedor e o produto.');
+      toastWarning('Selecione o pedido, o fornecedor e o produto.');
       return;
     }
 
@@ -203,6 +205,7 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
 
     onSaveQuote(saved);
     setIsModalOpen(false);
+    toastSuccess(editingQuote ? `Cotação ${saved.id} atualizada.` : `Cotação ${saved.id} registada.`);
   };
 
   return (
@@ -412,9 +415,16 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
                             <Edit3 size={14} />
                           </button>
                           <button
-                            onClick={() => {
-                              if (window.confirm(`Excluir a cotação ${quote.id}?`)) {
+                            onClick={async () => {
+                              const ok = await confirm({
+                                title: 'Excluir Cotação',
+                                message: `Deseja remover permanentemente a cotação ${quote.id}?`,
+                                confirmLabel: 'Excluir',
+                                tone: 'danger',
+                              });
+                              if (ok) {
                                 onDeleteQuote(quote.id);
+                                toastSuccess(`Cotação ${quote.id} removida.`);
                               }
                             }}
                             className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg"

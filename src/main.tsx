@@ -1,6 +1,7 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
+import { UiFeedbackProvider } from './components/UiFeedbackContext.tsx';
 import './index.css';
 
 // Register Service Worker for PWA support and offline access only in production
@@ -26,6 +27,8 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator && typeof window !== 'u
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <UiFeedbackProvider>
+      <App />
+    </UiFeedbackProvider>
   </StrictMode>,
 );

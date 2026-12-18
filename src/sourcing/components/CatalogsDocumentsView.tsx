@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { CatalogDocument, Supplier, ProductItem, DocumentType } from '../types';
 import { generateNextId } from '../idGenerator';
+import { useUiFeedback } from '../../components/UiFeedbackContext';
 
 interface CatalogsDocumentsViewProps {
   documents: CatalogDocument[];
@@ -33,6 +34,7 @@ export const CatalogsDocumentsView: React.FC<CatalogsDocumentsViewProps> = ({
   onSaveDocument,
   onDeleteDocument
 }) => {
+  const { toastSuccess, toastWarning, confirm } = useUiFeedback();
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState('todos');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -79,7 +81,7 @@ export const CatalogsDocumentsView: React.FC<CatalogsDocumentsViewProps> = ({
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.title?.trim() || !formData.fileUrl?.trim()) {
-      alert('Informe o título e o link ou ficheiro do documento.');
+      toastWarning('Informe o título e o link ou ficheiro do documento.');
       return;
     }
 
@@ -96,6 +98,7 @@ export const CatalogsDocumentsView: React.FC<CatalogsDocumentsViewProps> = ({
 
     onSaveDocument(saved);
     setIsModalOpen(false);
+    toastSuccess(`Documento ${saved.id} guardado com sucesso.`);
   };
 
   return (
@@ -214,9 +217,16 @@ export const CatalogsDocumentsView: React.FC<CatalogsDocumentsViewProps> = ({
                   </a>
 
                   <button
-                    onClick={() => {
-                      if (window.confirm(`Excluir documento ${doc.id}?`)) {
+                    onClick={async () => {
+                      const ok = await confirm({
+                        title: 'Excluir Documento',
+                        message: `Deseja excluir o documento ${doc.id} (${doc.title})?`,
+                        confirmLabel: 'Excluir',
+                        tone: 'danger',
+                      });
+                      if (ok) {
                         onDeleteDocument(doc.id);
+                        toastSuccess(`Documento ${doc.id} removido.`);
                       }
                     }}
                     className="text-slate-400 hover:text-red-600 p-1"

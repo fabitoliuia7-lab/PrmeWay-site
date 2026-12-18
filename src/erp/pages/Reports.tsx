@@ -14,10 +14,12 @@ import {
   Cell,
   Legend,
 } from 'recharts';
-import { Award, CheckCircle2, Users, TrendingUp } from 'lucide-react';
+import { Award, CheckCircle2, Users, TrendingUp, Download } from 'lucide-react';
 import { ErpOperationType, logErpFirestoreError, useErp } from '../ErpContext';
 import { ACQUISITION_CHANNELS, ErpEmployeeRecord } from '../constants/commercial';
 import type { ReceivableInvoiceItem } from '../finance/types';
+import { exportToCsv } from '../../utils/exportCsv';
+import { useUiFeedback } from '../../components/UiFeedbackContext';
 
 interface CrmClientRow {
   id: string;
@@ -39,6 +41,7 @@ function formatMzn(val: number): string {
 
 export default function Reports() {
   const { navigate } = useErp();
+  const { toastSuccess, toastWarning } = useUiFeedback();
   const [opportunities, setOpportunities] = useState<any[]>([]);
   const [clients, setClients] = useState<CrmClientRow[]>([]);
   const [employees, setEmployees] = useState<ErpEmployeeRecord[]>([]);
@@ -236,6 +239,69 @@ export default function Reports() {
     [sellerPerformance]
   );
 
+  const handleExportCommissions = () => {
+    if (sellerPerformance.length === 0) {
+      toastWarning('Não existem dados de comissões para exportar.');
+      return;
+    }
+    const headers = [
+      'Vendedor',
+      'Departamento',
+      'Cargo',
+      'Atribuição',
+      'Base de Cálculo',
+      'Clientes',
+      'Faturado (MZN)',
+      'Recebido (MZN)',
+      'Meta Mensal (MZN)',
+      'Atingimento (%)',
+      'Taxa Comissão (%)',
+      'Comissão (MZN)',
+      'Bônus Aplicado (MZN)',
+      'Total a Pagar (MZN)',
+    ];
+    const rows = sellerPerformance.map((row) => [
+      row.employee.name,
+      row.employee.department,
+      row.employee.role || '',
+      attributionMode === 'acquired' ? 'Quem Trouxe' : 'Carteira Atual',
+      commissionBasis === 'received' ? 'Recebido (Pago)' : 'Faturado',
+      row.clientsCount,
+      row.billedMzn.toFixed(2),
+      row.receivedMzn.toFixed(2),
+      row.employee.monthlyTarget.toFixed(2),
+      row.employee.monthlyTarget > 0 ? `${row.targetProgress.toFixed(1)}%` : '-',
+      row.employee.commissionRate.toFixed(1),
+      row.commissionAmount.toFixed(2),
+      row.bonusApplied.toFixed(2),
+      row.totalPayout.toFixed(2),
+    ]);
+    exportToCsv(
+      `primeway-comissoes-${new Date().toISOString().slice(0, 10)}.csv`,
+      headers,
+      rows
+    );
+    toastSuccess(`Folha de comissões (${sellerPerformance.length} colaboradores) exportada para Excel.`);
+  };
+
+  const handleExportChannels = () => {
+    if (channelPerformance.length === 0) {
+      toastWarning('Não existem dados de canais para exportar.');
+      return;
+    }
+    exportToCsv(
+      `primeway-canais-aquisicao-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['Canal de Aquisição', 'Clientes', 'Faturado (MZN)', 'Recebido (MZN)'],
+      channelPerformance.map((ch) => [
+        ch.channel,
+        ch.clientsCount,
+        ch.billedMzn.toFixed(2),
+        ch.receivedMzn.toFixed(2),
+      ])
+    );
+    toastSuccess('Relatório de canais de aquisição exportado para Excel.');
+  };
+
   const oppsByStatusCount = opportunities.reduce((acc, curr) => {
     const key = curr.status || 'Sem Estado';
     acc[key] = (acc[key] || 0) + 1;
@@ -282,13 +348,33 @@ export default function Reports() {
             Relatórios de Vendas, Comissões &amp; Canais
           </h1>
         </div>
-        <button
-          type="button"
-          onClick={() => navigate('/employees')}
-          className="px-3.5 py-2 rounded-md border border-[#dfe3e6] bg-white hover:bg-slate-50 text-xs font-semibold text-[#16263c] cursor-pointer"
-        >
-          Gerir Funcionários &amp; Metas
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportCommissions}
+            disabled={sellerPerformance.length === 0}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#dfe3e6] bg-white hover:bg-slate-50 text-xs font-semibold text-[#16263c] disabled:opacity-50 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5 text-[#3e83b8]" />
+            Exportar Comissões (Excel)
+          </button>
+          <button
+            type="button"
+            onClick={handleExportChannels}
+            disabled={channelPerformance.length === 0}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#dfe3e6] bg-white hover:bg-slate-50 text-xs font-semibold text-[#16263c] disabled:opacity-50 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5 text-[#b94f22]" />
+            Exportar Canais
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/employees')}
+            className="px-3.5 py-2 rounded-md border border-[#dfe3e6] bg-white hover:bg-slate-50 text-xs font-semibold text-[#16263c] cursor-pointer"
+          >
+            Gerir Funcionários &amp; Metas
+          </button>
+        </div>
       </div>
 
       {errorMsg && (

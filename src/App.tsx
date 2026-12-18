@@ -109,6 +109,7 @@ import { CorporateLanding } from './corporate/CorporateLanding';
 import { CorporateFooter } from './corporate/CorporateFooter';
 import { QUOTATION_URL, resolveSiteView, siteViewFromHash, type SiteView } from './corporate/types';
 import './corporate/corporate.css';
+import { useUiFeedback } from './components/UiFeedbackContext';
 
 // --- Error Handling ---
 
@@ -456,6 +457,7 @@ interface Lesson {
 }
 
 function AppContent() {
+  const { toastSuccess, toastError, toastWarning, toastInfo, confirm } = useUiFeedback();
   const [activeView, setActiveView] = useState<SiteView>(() => siteViewFromHash(window.location.hash));
   const [erpInitialRoute, setErpInitialRoute] = useState<string | undefined>(undefined);
   const [sourcingInitialTab, setSourcingInitialTab] = useState<string | undefined>(undefined);
@@ -904,7 +906,7 @@ function AppContent() {
 
   const saveTrackingUpdate = async () => {
     if (!adminTrackingCode.trim() || !adminTrackingStatus.trim()) {
-      alert("Preencha o código e o status.");
+      toastWarning("Preencha o código e o status.");
       return;
     }
     setIsSavingTracking(true);
@@ -942,7 +944,7 @@ function AppContent() {
         updateData.history = [newHistoryEvent];
         await setDoc(docRef, updateData);
       }
-      alert("Rastreamento atualizado com sucesso!");
+      toastSuccess("Rastreamento atualizado com sucesso!");
       setShowAdminTracking(false);
       setAdminTrackingCode('');
       setAdminTrackingLocation('');
@@ -952,20 +954,23 @@ function AppContent() {
       setAdminTrackingImage(null);
     } catch (e: any) {
       console.error(e);
-      alert("Erro: " + e.message + " (Pode ser falta de permissões de admin)");
+      toastError("Erro ao atualizar rastreamento: " + (e?.message || 'Verifique as permissões de admin.'));
     } finally {
       setIsSavingTracking(false);
     }
   };
 
-  const handleTrack = async () => {
-    if (!trackingCode.trim()) return;
+  const handleTrack = async (overrideCode?: string | React.SyntheticEvent) => {
+    const rawCode = typeof overrideCode === 'string' ? overrideCode : trackingCode;
+    const cleanCode = rawCode.trim().toUpperCase();
+    if (!cleanCode) return;
+    setTrackingCode(cleanCode);
     setIsTracking(true);
     setTrackingResult(null);
     setTrackingError('');
     
     try {
-      const docRef = doc(db, 'tracking', trackingCode.trim().toUpperCase());
+      const docRef = doc(db, 'tracking', cleanCode);
       const docSnap = await getDoc(docRef);
       
       if (docSnap.exists()) {
@@ -980,7 +985,7 @@ function AppContent() {
           cbm: data.cbm
         });
       } else {
-        setTrackingError('Cargo com este código não encontrado.');
+        setTrackingError('Carga com este código não encontrada. Verifique o código e tente novamente.');
       }
     } catch (error) {
       console.error("Erro ao buscar rastreamento:", error);
@@ -989,6 +994,19 @@ function AppContent() {
       setIsTracking(false);
     }
   };
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const urlTrack = params.get('track');
+      if (urlTrack && urlTrack.trim()) {
+        setActiveView('rastreio');
+        void handleTrack(urlTrack.trim().toUpperCase());
+      }
+    } catch {
+      // ignore URL parsing errors
+    }
+  }, []);
   
   const [produtos, setProdutos] = useState<Product[]>([
     {
@@ -1212,7 +1230,7 @@ function AppContent() {
       await setDoc(doc(db, 'settings', 'courses'), { lessons: updatedLessons });
       setLessons(updatedLessons);
       setShowAdminCourse(false);
-      alert('Cursos salvos com sucesso!');
+      toastSuccess('Cursos salvos com sucesso!');
     } catch(e) {
       if (e instanceof Error && (e.message.includes('client is offline') || e.message.includes('unavailable'))) {
          console.warn("Erro ao salvar cursos: Firestore is offline.");
@@ -1331,7 +1349,7 @@ function AppContent() {
         })),
         createdAt: Timestamp.now()
       });
-      alert("Cotação salva com sucesso!");
+      toastSuccess("Cotação salva no histórico com sucesso!");
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, path);
     } finally {
@@ -2035,8 +2053,14 @@ function AppContent() {
     setCouponMessage(null);
   };
 
-  const limparTudo = () => {
-    if (window.confirm("Resetar todos os dados da cotação atual?")) {
+  const limparTudo = async () => {
+    const ok = await confirm({
+      title: 'Limpar Simulação',
+      message: 'Deseja resetar todos os dados da cotação atual? Os valores preenchidos serão limpos.',
+      confirmLabel: 'Resetar',
+      tone: 'warning',
+    });
+    if (ok) {
       setProdutos([{
         id: Date.now(),
         descricao: '',
@@ -2068,6 +2092,7 @@ function AppContent() {
       setCouponInput('');
       setCouponMessage(null);
       resetAccountingState();
+      toastInfo('Simulação reiniciada.');
     }
   };
 
@@ -2178,7 +2203,7 @@ function AppContent() {
     }
 
     if (aliquotasContentorPendentes) {
-      alert('Confirme as alíquotas em falta nos contentores antes de emitir o documento.');
+      toastWarning('Confirme as alíquotas em falta nos contentores antes de emitir o documento.');
       return;
     }
     if (calcMode === 'contentor') {
@@ -2363,7 +2388,7 @@ function AppContent() {
   const gerarDebitNotePDF = async () => {
     const element = document.getElementById('debit-note-print-area');
     if (!element) {
-      alert("Erro interno: A área de impressão não foi encontrada.");
+      toastError("Erro interno: A área de impressão não foi encontrada.");
       return;
     }
 
@@ -2426,9 +2451,10 @@ function AppContent() {
       }
 
       pdf.save(`Debit_Note_${debitNoteForm.idCode || 'Nova'}.pdf`);
+      toastSuccess('Nota de débito PDF gerada com sucesso.');
     } catch (error) {
       console.error("Erro ao gerar PDF:", error);
-      alert("Ocorreu um erro ao gerar a nota de débito.");
+      toastError("Ocorreu um erro ao gerar a nota de débito.");
     } finally {
       element.classList.add('hidden', 'pointer-events-none');
       element.style.display = '';
@@ -2438,12 +2464,12 @@ function AppContent() {
 
   const imprimirFatura = async () => {
     if (aliquotasContentorPendentes) {
-      alert('Confirme as alíquotas em falta nos detalhes dos impostos antes de exportar a proforma.');
+      toastWarning('Confirme as alíquotas em falta nos detalhes dos impostos antes de exportar a proforma.');
       return;
     }
     const element = document.getElementById('invoice-print-area');
     if (!element) {
-      alert("Erro interno: A área de impressão não foi encontrada.");
+      toastError("Erro interno: A área de impressão não foi encontrada.");
       return;
     }
 
@@ -2498,9 +2524,10 @@ function AppContent() {
 
       const clientNameFormatted = nomeCliente ? nomeCliente.trim().replace(/\s+/g, '_') : Date.now();
       pdf.save(`Fatura_Proforma_PrimeWay_${clientNameFormatted}.pdf`);
+      toastSuccess('Fatura Proforma PDF gerada com sucesso.');
     } catch (error) {
       console.error("Erro ao gerar PDF:", error);
-      alert("Ocorreu um erro ao gerar a fatura. Por favor, tente novamente.");
+      toastError("Ocorreu um erro ao gerar a fatura. Por favor, tente novamente.");
     } finally {
       // Restore hidden class
       element.classList.add('hidden', 'pointer-events-none');
@@ -2624,13 +2651,19 @@ function AppContent() {
               <input 
                 type="text" 
                 aria-label="Código de rastreio"
-                placeholder="Código de rastreio (ex.: PW-0001)"
-                className="input-modern !py-4 flex-1 text-sm font-semibold"
+                placeholder="Código de rastreio (ex.: PW-2026-XXXXX)"
+                className="input-modern !py-4 flex-1 text-sm font-semibold uppercase"
                 value={trackingCode}
                 onChange={(e) => setTrackingCode(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void handleTrack();
+                  }
+                }}
               />
               <button 
-                onClick={handleTrack}
+                onClick={() => void handleTrack()}
                 disabled={isTracking || !trackingCode.trim()}
                 className="btn-modern-primary !py-4 px-8 whitespace-nowrap disabled:opacity-50"
               >
@@ -2646,18 +2679,102 @@ function AppContent() {
               <p className="text-red-500 font-semibold mt-4 text-sm bg-red-50 p-3 rounded-lg border border-red-100">{trackingError}</p>
             )}
 
-            {trackingResult && (
+            {trackingResult && (() => {
+              const statusText = `${trackingResult.status || ''} ${trackingResult.location || ''}`.toLowerCase();
+              const progressStageIndex = statusText.includes('entregue') || statusText.includes('delivered')
+                ? 4
+                : statusText.includes('alfândega') || statusText.includes('alfandega') || statusText.includes('desembaraço') || statusText.includes('customs')
+                  ? 3
+                  : statusText.includes('trânsito') || statusText.includes('transito') || statusText.includes('embarcad') || statusText.includes('navio') || statusText.includes('marítimo') || statusText.includes('aéreo') || statusText.includes('transit')
+                    ? 2
+                    : statusText.includes('china') || statusText.includes('armazém') || statusText.includes('produção') || statusText.includes('comprado') || statusText.includes('guangzhou') || statusText.includes('adjudicada')
+                      ? 1
+                      : 0;
+              const publicStages = ['Registado', 'Origem China', 'Em Trânsito', 'Alfândega MZ', 'Entregue'];
+              const formattedWeight = trackingResult.weight
+                ? /kg/i.test(String(trackingResult.weight))
+                  ? String(trackingResult.weight)
+                  : `${trackingResult.weight} kg`
+                : '';
+              const formattedCbm = trackingResult.cbm
+                ? /(cbm|m³|m3)/i.test(String(trackingResult.cbm))
+                  ? String(trackingResult.cbm)
+                  : `${trackingResult.cbm} m³`
+                : '';
+              const orderedHistory = Array.isArray(trackingResult.history)
+                ? [...trackingResult.history].reverse()
+                : [];
+
+              return (
               <motion.div 
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 className="mt-8 border-t border-slate-100 pt-8"
               >
+                {/* Visual 5-step progress bar (China -> Moçambique) */}
+                <div className="mb-6 bg-white p-4 sm:p-5 rounded-xl border border-slate-200/80">
+                  <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-3">
+                    <span>Progresso da Operação (China ➔ Moçambique)</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const url = `${window.location.origin}/?track=${encodeURIComponent(trackingCode.trim().toUpperCase())}`;
+                        try {
+                          await navigator.clipboard.writeText(url);
+                          toastSuccess('Link de rastreio copiado!');
+                        } catch {
+                          toastInfo(url);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 text-corp-blue hover:text-corp-orange transition-colors cursor-pointer"
+                    >
+                      <Share2 size={12} /> Partilhar link
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
+                    {publicStages.map((stageLabel, idx) => {
+                      const done = idx < progressStageIndex;
+                      const current = idx === progressStageIndex;
+                      return (
+                        <div key={stageLabel} className="flex flex-col items-center text-center gap-1.5">
+                          <div className="w-full flex items-center">
+                            <div
+                              className={`h-1.5 flex-1 rounded-full transition-colors ${
+                                idx <= progressStageIndex ? 'bg-corp-blue' : 'bg-slate-200'
+                              }`}
+                            />
+                          </div>
+                          <div className="flex items-center gap-1">
+                            {done && <Check size={11} className="text-emerald-600 shrink-0" />}
+                            <span
+                              className={`text-[10px] sm:text-[11px] font-bold leading-tight ${
+                                current
+                                  ? 'text-corp-orange'
+                                  : done
+                                    ? 'text-emerald-700'
+                                    : 'text-slate-400'
+                              }`}
+                            >
+                              {stageLabel}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="flex flex-wrap items-center justify-between gap-4 mb-8 bg-slate-50 p-6 rounded-xl border border-slate-100">
                   <div>
                     <h4 className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-1">Status Atual</h4>
                     <p className="font-heading font-bold text-xl text-corp-blue flex items-center gap-2">
-                      <Truck className="text-corp-blue-light" size={24} /> {trackingResult.status}
+                      <Truck className="text-corp-blue-light shrink-0" size={24} /> {trackingResult.status}
                     </p>
+                    {trackingResult.location && (
+                      <p className="text-xs text-slate-500 flex items-center gap-1 mt-1.5">
+                        <MapPin size={13} className="text-corp-orange" /> {trackingResult.location}
+                      </p>
+                    )}
                   </div>
                   <div className="text-right">
                     <h4 className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-1">Atualizado em</h4>
@@ -2678,18 +2795,18 @@ function AppContent() {
                         />
                       </div>
                     )}
-                    <div className="md:col-span-1 flex flex-col justify-center space-y-4">
+                    <div className={`${trackingResult.imageUrl ? 'md:col-span-1' : 'md:col-span-2'} flex flex-col justify-center space-y-4`}>
                       <h4 className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-1">Detalhes da Carga</h4>
-                      {trackingResult.weight && (
+                      {formattedWeight && (
                         <div className="flex justify-between items-center border-b border-slate-100 pb-2">
                           <span className="text-sm font-semibold text-slate-500">Peso Total</span>
-                          <span className="font-bold text-slate-900">{trackingResult.weight} KG</span>
+                          <span className="font-bold text-slate-900">{formattedWeight}</span>
                         </div>
                       )}
-                      {trackingResult.cbm && (
+                      {formattedCbm && (
                         <div className="flex justify-between items-center border-b border-slate-100 pb-2">
                           <span className="text-sm font-semibold text-slate-500">Volume</span>
-                          <span className="font-bold text-slate-900">{trackingResult.cbm} CBM</span>
+                          <span className="font-bold text-slate-900">{formattedCbm}</span>
                         </div>
                       )}
                     </div>
@@ -2697,14 +2814,14 @@ function AppContent() {
                 )}
 
                 <div className="relative pl-6 space-y-8 before:absolute before:inset-0 before:ml-[11px] before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:w-0.5 before:bg-gradient-to-b before:from-transparent before:via-slate-200 before:to-transparent">
-                  {trackingResult.history.map((event: any, index: number) => (
+                  {orderedHistory.map((event: any, index: number) => (
                     <div key={index} className="relative flex items-center justify-between md:justify-normal md:odd:flex-row-reverse group is-active">
-                      <div className="flex items-center justify-center w-6 h-6 rounded-full border-4 border-white bg-corp-blue text-white absolute left-[-24px] shadow shrink-0"></div>
+                      <div className={`flex items-center justify-center w-6 h-6 rounded-full border-4 border-white text-white absolute left-[-24px] shadow shrink-0 ${index === 0 ? 'bg-corp-orange' : 'bg-corp-blue'}`}></div>
                       
                       <div className="w-[100%] md:w-[calc(100%-4rem)] p-4 rounded-xl border border-slate-100 bg-white shadow-sm">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-1 gap-2">
                           <span className="font-bold text-slate-900 text-sm">{event.status}</span>
-                          <span className="text-[10px] font-semibold text-slate-500 bg-slate-50 px-2 py-1 rounded-sm uppercase tracking-widest whitespace-nowrap">{event.date} às {event.time}</span>
+                          <span className="text-[10px] font-semibold text-slate-500 bg-slate-50 px-2 py-1 rounded-sm uppercase tracking-widest whitespace-nowrap">{event.date}{event.time ? ` às ${event.time}` : ''}</span>
                         </div>
                         <div className="text-xs text-slate-500 flex items-center gap-1 mt-2">
                           <MapPin size={12} /> {event.location}
@@ -2714,7 +2831,8 @@ function AppContent() {
                   ))}
                 </div>
               </motion.div>
-            )}
+              );
+            })()}
           </div>
         </div>
       </section>

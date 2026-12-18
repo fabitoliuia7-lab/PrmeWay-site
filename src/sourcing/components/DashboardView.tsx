@@ -14,7 +14,8 @@ import {
   ProductItem, 
   SourcingOrder, 
   Quotation, 
-  SourcingClient 
+  SourcingClient,
+  CommercialProposal 
 } from '../types';
 
 interface DashboardViewProps {
@@ -22,6 +23,7 @@ interface DashboardViewProps {
   products: ProductItem[];
   orders: SourcingOrder[];
   quotes: Quotation[];
+  proposals?: CommercialProposal[];
   clients: SourcingClient[];
   onNavigateTab: (tab: string, orderId?: string) => void;
   onOpenNewOrder: () => void;
@@ -35,6 +37,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   products,
   orders,
   quotes,
+  proposals = [],
   clients,
   onNavigateTab,
   onOpenNewOrder,
@@ -43,6 +46,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onSendProductToCalculator
 }) => {
   const activeOrders = orders.filter(o => o.status !== 'concluido' && o.status !== 'cancelado');
+  const approvedProposals = proposals.filter(p => p.status === 'aprovada').length;
 
   return (
     <div className="space-y-8 animate-fadeIn">
@@ -51,16 +55,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <h1 className="font-heading font-extrabold text-2xl sm:text-3xl tracking-tight text-slate-900">
           Painel de sourcing
         </h1>
-        <button
-          onClick={onOpenNewOrder}
-          className="self-start sm:self-auto flex items-center gap-2 bg-corp-orange hover:bg-corp-orange-dark text-white px-4 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider shadow-sm transition-colors cursor-pointer"
-        >
-          <Plus size={16} /> Novo pedido
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => onNavigateTab('propostas')}
+            className="flex items-center gap-2 bg-[#16263c] hover:bg-[#233856] text-white px-4 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider shadow-sm transition-colors cursor-pointer"
+          >
+            <FileText size={16} /> Propostas
+          </button>
+          <button
+            type="button"
+            onClick={onOpenNewOrder}
+            className="flex items-center gap-2 bg-corp-orange hover:bg-corp-orange-dark text-white px-4 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider shadow-sm transition-colors cursor-pointer"
+          >
+            <Plus size={16} /> Novo pedido
+          </button>
+        </div>
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {/* Fornecedores */}
         <button
           type="button"
@@ -123,6 +137,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
           </div>
           <span className="text-3xl font-heading font-extrabold text-slate-900">{quotes.length}</span>
+        </button>
+
+        {/* Propostas Comerciais */}
+        <button
+          type="button"
+          onClick={() => onNavigateTab('propostas')}
+          aria-label={`Propostas comerciais: ${proposals.length}`}
+          className="text-left bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-md hover:border-corp-orange transition-all cursor-pointer group"
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Propostas</span>
+            <div className="w-10 h-10 rounded-xl bg-orange-50 text-corp-orange flex items-center justify-center group-hover:scale-110 transition-transform">
+              <FileText size={20} />
+            </div>
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-3xl font-heading font-extrabold text-slate-900">{proposals.length}</span>
+            {approvedProposals > 0 && (
+              <span className="text-[11px] font-bold text-emerald-700">
+                ({approvedProposals} aprov.)
+              </span>
+            )}
+          </div>
         </button>
       </div>
 

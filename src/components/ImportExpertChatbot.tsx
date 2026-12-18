@@ -35,6 +35,7 @@ import {
   listarCategoriasPauta,
   consultarPautaTempoReal
 } from '../pautaAduaneira';
+import { useUiFeedback } from './UiFeedbackContext';
 
 export interface ChatMessage {
   id: string;
@@ -113,6 +114,7 @@ export const ImportExpertChatbot: React.FC<ImportExpertChatbotProps> = ({
   onNavigateToCalculator,
   onNavigateToSourcing
 }) => {
+  const { confirm, toastInfo } = useUiFeedback();
   const [internalIsOpen, setInternalIsOpen] = useState(false);
   const isOpen = externalIsOpen !== undefined ? externalIsOpen : internalIsOpen;
   const setIsOpen = (open: boolean) => {
@@ -331,8 +333,14 @@ export const ImportExpertChatbot: React.FC<ImportExpertChatbotProps> = ({
     }
   };
 
-  const handleClearChat = () => {
-    if (window.confirm('Deseja limpar todo o histórico desta conversa com o especialista?')) {
+  const handleClearChat = async () => {
+    const ok = await confirm({
+      title: 'Limpar Conversa',
+      message: 'Deseja limpar todo o histórico desta conversa com o especialista?',
+      confirmLabel: 'Limpar',
+      tone: 'warning',
+    });
+    if (ok) {
       setMessages([
         {
           id: 'welcome-reset',
@@ -341,6 +349,7 @@ export const ImportExpertChatbot: React.FC<ImportExpertChatbotProps> = ({
           timestamp: new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })
         }
       ]);
+      toastInfo('Histórico da conversa reiniciado.');
     }
   };
 

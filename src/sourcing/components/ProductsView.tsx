@@ -23,7 +23,11 @@ import {
   CheckCircle2,
   FileImage,
   Sparkles,
-  Landmark
+  Landmark,
+  Download,
+  Languages,
+  Loader2,
+  Copy
 } from 'lucide-react';
 import { 
   ProductItem, 
@@ -36,6 +40,16 @@ import {
 } from '../types';
 import { generateNextId } from '../idGenerator';
 import { obterTaxasPauta } from '../../pautaAduaneira';
+import { PautaHsAutocomplete } from './PautaHsAutocomplete';
+import {
+  classifyProductHsViaApi,
+  translateSourcingProductViaApi,
+  type HsAiCandidate,
+  type HsAiClassifyResult,
+  type TechnicalTranslationResult,
+} from '../utils/sourcingAiClient';
+import { useUiFeedback } from '../../components/UiFeedbackContext';
+import { exportToCsv } from '../../utils/exportCsv';
 
 // Canvas-based image compressor for high performance & instant local rendering
 const compressImageFile = (file: File): Promise<string> => {
@@ -106,6 +120,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   onDeleteRelation,
   onSendToCalculator
 }) => {
+  const { toastSuccess, toastError, toastWarning, confirm } = useUiFeedback();
+
   // Filters & Search
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('todas');
@@ -141,6 +157,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     defaultSupplierId: ''
   });
   const [pautaFeedback, setPautaFeedback] = useState<string>('');
+  const [isClassifyingHs, setIsClassifyingHs] = useState(false);
+  const [aiHsResult, setAiHsResult] = useState<HsAiClassifyResult | null>(null);
+  const [isTranslatingProduct, setIsTranslatingProduct] = useState(false);
+  const [aiTranslation, setAiTranslation] = useState<TechnicalTranslationResult | null>(null);
   const [keywordInput, setKeywordInput] = useState('');
   const [imageUrlInput, setImageUrlInput] = useState('');
 
@@ -245,6 +265,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       defaultSupplierId: suppliers[0]?.id || ''
     });
     setPautaFeedback('');
+    setAiHsResult(null);
+    setAiTranslation(null);
     setKeywordInput('');
     setImageUrlInput('');
     setIsProductModalOpen(true);
@@ -273,6 +295,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       defaultSupplierId: prod.defaultSupplierId ?? bestRel?.supplierId ?? (suppliers[0]?.id || '')
     });
     setPautaFeedback('');
+    setAiHsResult(null);
+    setAiTranslation(null);
     setKeywordInput('');
     setImageUrlInput('');
     setIsProductModalOpen(true);
@@ -297,6 +321,92 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     setPautaFeedback(
       `${res.encontrado ? 'Pauta MZ' : 'Estimativa Pauta'} (${res.codigo}): DA ${res.direitosPerc}% · IVA ${res.ivaPerc}%${res.icePerc > 0 ? ` · ICE ${res.icePerc}%` : ''} — ${res.descricao}`
     );
+  };
+
+  // AI HS Classification verified against AT Mozambique Pauta
+  const handleAiClassifyHs = async () => {
+    if (!productForm.namePt?.trim() && !productForm.nameEn?.trim() && !productForm.nameCn?.trim() && !productForm.description?.trim()) {
+      toastWarning('Preencha pelo menos o nome do produto (PT, EN ou Chinês) ou a descrição técnica.');
+      return;
+    }
+    setIsClassifyingHs(true);
+    try {
+      const result = await classifyProductHsViaApi({
+        namePt: productForm.namePt,
+        nameEn: productForm.nameEn,
+        nameCn: productForm.nameCn,
+        category: productForm.category,
+        material: productForm.material,
+        description: productForm.description,
+      });
+      setAiHsResult(result);
+      if (result.candidates.length === 0) {
+        toastWarning('A IA não encontrou sugestões de código HS para os dados fornecidos.');
+      } else {
+        toastSuccess(`${result.candidates.length} sugestão(ões) de classificação SH prontas para revisão.`);
+      }
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : 'Erro ao classificar código HS com IA.');
+    } finally {
+      setIsClassifyingHs(false);
+    }
+  };
+
+  const handleApplyAiHsCandidate = (cand: HsAiCandidate) => {
+    setProductForm(prev => ({
+      ...prev,
+      hsCode: cand.hsCode,
+      customsDutyRate: cand.customsDutyRate,
+      vatRate: cand.vatRate,
+      iceRate: cand.iceRate,
+    }));
+    setPautaFeedback(
+      `${cand.verifiedInAtPauta ? 'Pauta AT Oficial' : 'Classificação IA'} (${cand.hsCode}): DA ${cand.customsDutyRate}% · IVA ${cand.vatRate}%${cand.iceRate > 0 ? ` · ICE ${cand.iceRate}%` : ''} — ${cand.officialDescription}`
+    );
+    toastSuccess(`Código HS ${cand.hsCode} e taxas aplicados ao produto.`);
+  };
+
+  // AI Technical Translator PT <-> EN / CN + Supplier RFQ Brief
+  const handleAiTranslateProduct = async () => {
+    if (!productForm.namePt?.trim() && !productForm.nameEn?.trim() && !productForm.nameCn?.trim() && !productForm.description?.trim()) {
+      toastWarning('Preencha pelo menos um nome (PT, EN ou Chinês) ou descrição antes de traduzir.');
+      return;
+    }
+    setIsTranslatingProduct(true);
+    try {
+      const result = await translateSourcingProductViaApi({
+        namePt: productForm.namePt,
+        nameEn: productForm.nameEn,
+        nameCn: productForm.nameCn,
+        category: productForm.category,
+        material: productForm.material,
+        description: productForm.description,
+      });
+      setAiTranslation(result);
+      setProductForm(prev => ({
+        ...prev,
+        namePt: prev.namePt?.trim() ? prev.namePt : result.namePt,
+        nameEn: result.nameEn || prev.nameEn,
+        nameCn: result.nameCn || prev.nameCn,
+        material: prev.material?.trim() ? prev.material : result.materialPt,
+        description: prev.description?.trim() ? prev.description : result.descriptionPt,
+      }));
+      toastSuccess('Tradução técnica PT / EN / CN e briefing para fábrica gerados.');
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : 'Erro ao traduzir especificações com IA.');
+    } finally {
+      setIsTranslatingProduct(false);
+    }
+  };
+
+  const handleCopyText = async (text: string, label: string) => {
+    if (!text.trim()) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      toastSuccess(`${label} copiado!`);
+    } catch {
+      toastWarning('Não foi possível copiar automaticamente.');
+    }
   };
 
   // Auto calculate CBM
@@ -334,7 +444,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       }
     } catch (err) {
       console.error('Erro ao processar imagem:', err);
-      alert('Não foi possível carregar a imagem. Tente novamente com um arquivo JPG ou PNG.');
+      toastError('Não foi possível carregar a imagem. Tente novamente com um arquivo JPG ou PNG.');
     } finally {
       setIsUploadingPhoto(false);
       if (fileInputRef.current) {
@@ -347,7 +457,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const handleSaveProductSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!productForm.namePt?.trim()) {
-      alert('Por favor preencha o nome do produto em português.');
+      toastWarning('Por favor preencha o nome do produto em português.');
       return;
     }
 
@@ -431,6 +541,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     }
 
     setIsProductModalOpen(false);
+    toastSuccess(editingProduct ? `Produto ${saved.id} atualizado com sucesso.` : `Produto ${saved.id} registado no catálogo.`);
   };
 
   // Open Quick Price & MOQ Modal
@@ -520,6 +631,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
     setIsQuickPriceModalOpen(false);
     setQuickPriceProduct(null);
+    toastSuccess('Preço indicativo e MOQ atualizados.');
   };
 
   // Open Manage Suppliers Drawer for a Product
@@ -586,7 +698,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const handleSaveRelationSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedProductForSuppliers || !relationForm.supplierId) {
-      alert('Selecione um fornecedor.');
+      toastWarning('Selecione um fornecedor.');
       return;
     }
 
@@ -677,12 +789,70 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           </h2>
         </div>
 
-        <button
-          onClick={handleOpenNewProduct}
-          className="btn-modern-primary flex items-center gap-2 text-xs font-bold uppercase tracking-wider !py-2.5 px-4 cursor-pointer self-start sm:self-auto"
-        >
-          <Plus size={16} /> Registar Produto
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => {
+              if (filteredProducts.length === 0) {
+                toastWarning('Não existem produtos filtrados para exportar.');
+                return;
+              }
+              exportToCsv(
+                'primeway_produtos_sourcing.csv',
+                [
+                  'ID',
+                  'Nome (PT)',
+                  'Nome (EN)',
+                  'Categoria',
+                  'Código HS',
+                  'Direitos Aduan. (%)',
+                  'IVA (%)',
+                  'ICE (%)',
+                  'Preço Indicativo',
+                  'Moeda',
+                  'Unidade',
+                  'MOQ',
+                  'Peso (kg)',
+                  'CBM Unit. (m³)',
+                  'Fornecedor Padrão',
+                  'Status',
+                ],
+                filteredProducts.map(prod => {
+                  const linkedSup = suppliers.find(s => s.id === prod.defaultSupplierId);
+                  return [
+                    prod.id,
+                    prod.namePt,
+                    prod.nameEn,
+                    prod.category,
+                    prod.hsCode,
+                    prod.customsDutyRate ?? '',
+                    prod.vatRate ?? 16,
+                    prod.iceRate ?? 0,
+                    prod.indicativePrice ?? '',
+                    prod.currency ?? 'USD',
+                    prod.priceUnit ?? 'unidade',
+                    prod.moq ?? 1,
+                    prod.weightKg ?? 0,
+                    prod.dimensions?.cbmUnit ?? 0,
+                    linkedSup?.companyName || '',
+                    prod.status,
+                  ];
+                })
+              );
+              toastSuccess(`Exportados ${filteredProducts.length} produto(s) para Excel (CSV).`);
+            }}
+            className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:border-corp-blue hover:text-corp-blue text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+          >
+            <Download size={14} /> Exportar Excel
+          </button>
+
+          <button
+            onClick={handleOpenNewProduct}
+            className="btn-modern-primary flex items-center gap-2 text-xs font-bold uppercase tracking-wider !py-2.5 px-4 cursor-pointer"
+          >
+            <Plus size={16} /> Registar Produto
+          </button>
+        </div>
       </div>
 
       {/* Filter Bar */}
@@ -806,9 +976,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         <Edit3 size={13} />
                       </button>
                       <button
-                        onClick={() => {
-                          if (window.confirm(`Excluir o produto ${product.id}?`)) {
+                        onClick={async () => {
+                          const ok = await confirm({
+                            title: 'Excluir Produto',
+                            message: `Tem a certeza que deseja remover "${product.namePt}" (${product.id}) do catálogo de sourcing?`,
+                            confirmLabel: 'Excluir',
+                            tone: 'danger',
+                          });
+                          if (ok) {
                             onDeleteProduct(product.id);
+                            toastSuccess(`Produto ${product.id} removido do catálogo.`);
                           }
                         }}
                         className="w-7 h-7 rounded-lg bg-white/95 text-slate-700 hover:text-red-600 flex items-center justify-center backdrop-blur-sm shadow transition-colors cursor-pointer"
@@ -976,9 +1153,25 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <form onSubmit={handleSaveProductSubmit} className="space-y-6">
               {/* Identificação do Produto */}
               <div className="space-y-4">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-corp-blue border-b border-slate-100 pb-1.5">
-                  1. Identificação & Nomes (PT / EN / CN)
-                </h4>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-corp-blue">
+                    1. Identificação &amp; Nomes (PT / EN / CN)
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => void handleAiTranslateProduct()}
+                    disabled={isTranslatingProduct}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-[#16263c] text-[#16263c] text-[11px] font-semibold transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
+                    title="Traduz e padroniza automaticamente PT, EN, Chinês (1688) e gera briefing para fábricas"
+                  >
+                    {isTranslatingProduct ? (
+                      <Loader2 size={13} className="animate-spin text-[#3e83b8]" />
+                    ) : (
+                      <Languages size={13} className="text-[#3e83b8]" />
+                    )}
+                    {isTranslatingProduct ? 'A traduzir...' : 'Traduzir PT / EN / CN (IA)'}
+                  </button>
+                </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
@@ -1049,15 +1242,23 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Código HS (Pauta Aduaneira)
-                    </label>
-                    <input
-                      type="text"
-                      value={productForm.hsCode}
-                      onChange={e => setProductForm({ ...productForm, hsCode: e.target.value })}
-                      placeholder="Ex: 8541.43.00"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono focus:outline-none focus:border-corp-blue"
+                    <PautaHsAutocomplete
+                      value={productForm.hsCode || ''}
+                      productNameHint={productForm.namePt}
+                      onChangeCode={code => setProductForm(prev => ({ ...prev, hsCode: code }))}
+                      onSelectTariff={item => {
+                        setProductForm(prev => ({
+                          ...prev,
+                          hsCode: item.codigoFormatado,
+                          customsDutyRate: item.direitosPerc,
+                          vatRate: item.ivaPerc,
+                          iceRate: item.icePerc,
+                        }));
+                        setPautaFeedback(
+                          `Pauta ${item.fonte === 'at_oficial' ? 'AT Oficial' : 'MZ'} (${item.codigoFormatado}): DA ${item.direitosPerc}% · IVA ${item.ivaPerc}%${item.icePerc > 0 ? ` · ICE ${item.icePerc}%` : ''} — ${item.descricao}`
+                        );
+                        toastSuccess(`Taxas aplicadas da Pauta (${item.codigoFormatado}): DA ${item.direitosPerc}% · IVA ${item.ivaPerc}%`);
+                      }}
                     />
                   </div>
 
@@ -1083,151 +1284,399 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-corp-blue"
                   />
                 </div>
+
+                {/* AI Technical Translation & Supplier RFQ Brief Panel */}
+                {aiTranslation && (
+                  <div className="bg-slate-50/80 border border-slate-200 rounded-xl overflow-hidden">
+                    <div className="px-4 py-2.5 border-b border-slate-200 flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#16263c]">
+                        Tradução Técnica &amp; Briefing para Fábricas (WeChat / 1688 / Alibaba)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setAiTranslation(null)}
+                        aria-label="Fechar painel de tradução"
+                        className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                    <div className="p-4 space-y-3 text-xs">
+                      {aiTranslation.descriptionPt && aiTranslation.descriptionPt !== productForm.description && (
+                        <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-slate-200">
+                          <div className="flex-1 min-w-[200px]">
+                            <span className="block text-[11px] font-semibold text-slate-500 mb-0.5">
+                              Descrição Técnica Sugerida (PT)
+                            </span>
+                            <p className="text-slate-700 leading-relaxed">{aiTranslation.descriptionPt}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setProductForm(prev => ({
+                                ...prev,
+                                namePt: aiTranslation.namePt || prev.namePt,
+                                description: aiTranslation.descriptionPt,
+                              }));
+                              toastSuccess('Descrição técnica em Português aplicada.');
+                            }}
+                            className="px-2.5 py-1.5 rounded-md bg-white border border-slate-200 hover:border-[#16263c] text-[11px] font-semibold text-[#16263c] cursor-pointer whitespace-nowrap shrink-0"
+                          >
+                            Aplicar descrição PT
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {aiTranslation.supplierBriefEn && (
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[11px] font-semibold text-slate-500">
+                                Pedido de Cotação (Inglês)
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => void handleCopyText(aiTranslation.supplierBriefEn, 'Briefing em Inglês')}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#3e83b8] hover:text-[#16263c] cursor-pointer"
+                              >
+                                <Copy size={11} /> Copiar EN
+                              </button>
+                            </div>
+                            <p className="text-[11px] text-slate-700 bg-white border border-slate-200 rounded-lg p-2.5 leading-relaxed">
+                              {aiTranslation.supplierBriefEn}
+                            </p>
+                          </div>
+                        )}
+                        {aiTranslation.supplierBriefCn && (
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[11px] font-semibold text-slate-500">
+                                Pedido de Cotação (Chinês Simplificado)
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => void handleCopyText(aiTranslation.supplierBriefCn, 'Briefing em Chinês')}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#3e83b8] hover:text-[#16263c] cursor-pointer"
+                              >
+                                <Copy size={11} /> Copiar CN
+                              </button>
+                            </div>
+                            <p className="text-[11px] text-slate-700 bg-white border border-slate-200 rounded-lg p-2.5 leading-relaxed font-serif">
+                              {aiTranslation.supplierBriefCn}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {/* Taxas Aduaneiras & IVA (Moçambique) */}
-              <div className="space-y-3 p-4 bg-amber-50/50 rounded-2xl border border-amber-200/80">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-corp-blue flex items-center gap-1.5">
-                    <Landmark size={14} className="text-corp-orange" />
-                    Taxas Aduaneiras (Direitos &amp; IVA — Moçambique)
-                  </h4>
-                  <button
-                    type="button"
-                    onClick={handleLookupPautaRates}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-corp-blue text-white hover:bg-corp-blue-light text-[11px] font-bold transition-colors cursor-pointer"
-                    title="Consulta automaticamente a Pauta Aduaneira de Moçambique pelo Código HS ou Nome do Produto"
-                  >
-                    <Sparkles size={12} />
-                    Consultar Pauta MZ
-                  </button>
+              {/* Enquadramento Fiscal & Aduaneiro (Moçambique) */}
+              <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                {/* Institutional Header Bar */}
+                <div className="px-5 py-3.5 bg-slate-50/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h4 className="text-sm font-bold text-[#16263c] leading-tight">
+                      Enquadramento Fiscal e Aduaneiro
+                    </h4>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Pauta Aduaneira de Moçambique (AT) · Cálculo em cascata sobre o valor CIF
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleLookupPautaRates}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-slate-200 text-[#16263c] hover:border-slate-300 hover:bg-slate-50 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      title="Consulta direta na base local da Pauta Aduaneira pelo Código HS ou Nome"
+                    >
+                      <Search size={13} />
+                      Consultar Pauta AT
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleAiClassifyHs()}
+                      disabled={isClassifyingHs}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#16263c] text-white hover:bg-[#233856] text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
+                      title="Analisa a descrição técnica (PT, EN ou Chinês) com IA e valida o código SH na Pauta Oficial AT"
+                    >
+                      {isClassifyingHs ? (
+                        <Loader2 size={13} className="animate-spin" />
+                      ) : (
+                        <Scale size={13} />
+                      )}
+                      {isClassifyingHs ? 'A classificar...' : 'Classificar HS (IA)'}
+                    </button>
+                  </div>
                 </div>
 
-                {pautaFeedback && (
-                  <div className="text-[11px] text-slate-700 bg-white border border-amber-200 rounded-xl px-3 py-2">
-                    {pautaFeedback}
+                {/* AI HS Classification Suggestions Strip */}
+                {aiHsResult && (
+                  <div className="border-b border-slate-200 bg-slate-50/40">
+                    <div className="px-5 py-2.5 border-b border-slate-200/80 flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-[#16263c]">
+                        Classificação Pautal Sugerida (validada na Pauta Oficial AT)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setAiHsResult(null)}
+                        aria-label="Fechar sugestões de HS"
+                        className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+
+                    <div className="divide-y divide-slate-200/80">
+                      {aiHsResult.candidates.map((cand) => (
+                        <div
+                          key={cand.hsCode}
+                          className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white transition-colors"
+                        >
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                              <span className="font-mono tabular-nums font-bold text-[#16263c]">
+                                {cand.hsCode}
+                              </span>
+                              <span className="text-slate-300" aria-hidden="true">·</span>
+                              <span className={`text-[11px] font-semibold ${cand.verifiedInAtPauta ? 'text-emerald-700' : 'text-slate-500'}`}>
+                                {cand.verifiedInAtPauta ? 'Verificado na Pauta AT' : 'Estimativa SH'}
+                              </span>
+                              <span className="text-slate-300" aria-hidden="true">·</span>
+                              <span className="text-[11px] text-slate-500">
+                                Confiança {cand.confidence}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-800 font-medium leading-snug">
+                              {cand.officialDescription}
+                            </p>
+                            {cand.justification && (
+                              <p className="text-[11px] text-slate-500 leading-snug">
+                                {cand.justification}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0">
+                            <div className="text-right font-mono tabular-nums text-[11px] text-slate-600">
+                              <div>
+                                DA <strong className="text-[#16263c]">{cand.customsDutyRate}%</strong>
+                                {cand.iceRate > 0 && <> · ICE <strong className="text-[#16263c]">{cand.iceRate}%</strong></>}
+                                {' '}· IVA <strong className="text-[#16263c]">{cand.vatRate}%</strong>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleApplyAiHsCandidate(cand)}
+                              className="px-3 py-1.5 rounded-lg bg-[#16263c] hover:bg-[#b94f22] text-white text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              Aplicar
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {aiHsResult.customsNotes && (
+                      <div className="px-5 py-2.5 bg-slate-100/70 border-t border-slate-200 text-[11px] text-slate-600 leading-snug">
+                        <strong className="text-slate-800">Nota aduaneira MZ:</strong> {aiHsResult.customsNotes}
+                      </div>
+                    )}
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                {/* Matched Tariff Feedback Strip */}
+                {pautaFeedback && (
+                  <div className="px-5 py-2.5 bg-slate-50/50 border-b border-slate-200 flex items-center justify-between gap-3 text-xs text-slate-600">
+                    <span className="leading-snug">{pautaFeedback}</span>
+                    <button
+                      type="button"
+                      onClick={() => setPautaFeedback('')}
+                      aria-label="Fechar aviso da pauta"
+                      className="text-slate-400 hover:text-slate-700 p-1 rounded transition-colors cursor-pointer shrink-0"
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                )}
+
+                {/* Aligned 3-Column Tax Rate Matrix */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
                   {/* Direitos Aduaneiros (%) */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-1">
-                      <label className="block text-xs font-semibold text-slate-700">
-                        Direitos Aduaneiros (%)
+                  <div className="p-4 sm:p-5 flex flex-col justify-between gap-2.5">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <label className="text-xs font-semibold text-slate-700">
+                        Direitos Aduaneiros
                       </label>
-                      <div className="flex items-center gap-1">
-                        {[0, 5, 7.5, 20].map(rate => (
+                      <span className="text-[11px] font-mono text-slate-400">DA</span>
+                    </div>
+
+                    <div className="relative">
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        max="100"
+                        value={productForm.customsDutyRate ?? ''}
+                        onChange={e =>
+                          setProductForm({
+                            ...productForm,
+                            customsDutyRate:
+                              e.target.value === ''
+                                ? undefined
+                                : Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)),
+                          })
+                        }
+                        placeholder="0.0"
+                        className="w-full h-10 pl-3 pr-8 rounded-lg border border-slate-200 text-sm font-mono tabular-nums font-semibold text-[#16263c] bg-white focus:outline-none focus:border-[#16263c] focus:ring-2 focus:ring-[#16263c]/10 transition-all"
+                      />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-mono font-semibold text-slate-400 pointer-events-none">
+                        %
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-4 gap-0.5 p-0.5 bg-slate-100 rounded-lg">
+                      {[0, 5, 7.5, 20].map(rate => {
+                        const active = productForm.customsDutyRate === rate;
+                        return (
                           <button
                             key={rate}
                             type="button"
                             onClick={() => setProductForm({ ...productForm, customsDutyRate: rate })}
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border cursor-pointer transition-colors ${
-                              productForm.customsDutyRate === rate
-                                ? 'bg-corp-blue text-white border-corp-blue'
-                                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                            className={`py-1 rounded-md text-[11px] font-mono tabular-nums transition-all cursor-pointer whitespace-nowrap ${
+                              active
+                                ? 'bg-white text-[#16263c] font-bold shadow-2xs'
+                                : 'text-slate-500 hover:text-slate-800 font-medium'
                             }`}
                           >
                             {rate}%
                           </button>
-                        ))}
-                      </div>
+                        );
+                      })}
                     </div>
-                    <input
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      max="100"
-                      value={productForm.customsDutyRate ?? ''}
-                      onChange={e =>
-                        setProductForm({
-                          ...productForm,
-                          customsDutyRate:
-                            e.target.value === ''
-                              ? undefined
-                              : Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)),
-                        })
-                      }
-                      placeholder="Ex: 20"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono font-bold bg-white focus:outline-none focus:border-corp-blue"
-                    />
                   </div>
 
                   {/* IVA (%) */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-1">
-                      <label className="block text-xs font-semibold text-slate-700">
-                        IVA (%)
+                  <div className="p-4 sm:p-5 flex flex-col justify-between gap-2.5">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <label className="text-xs font-semibold text-slate-700">
+                        IVA
                       </label>
-                      <div className="flex items-center gap-1">
-                        {[
-                          { val: 16, label: '16%' },
-                          { val: 0, label: '0% Isento' },
-                        ].map(preset => (
+                      <span className="text-[11px] text-slate-400">Taxa MZ</span>
+                    </div>
+
+                    <div className="relative">
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        max="100"
+                        value={productForm.vatRate ?? ''}
+                        onChange={e =>
+                          setProductForm({
+                            ...productForm,
+                            vatRate:
+                              e.target.value === ''
+                                ? undefined
+                                : Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)),
+                          })
+                        }
+                        placeholder="16.0"
+                        className="w-full h-10 pl-3 pr-8 rounded-lg border border-slate-200 text-sm font-mono tabular-nums font-semibold text-[#16263c] bg-white focus:outline-none focus:border-[#16263c] focus:ring-2 focus:ring-[#16263c]/10 transition-all"
+                      />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-mono font-semibold text-slate-400 pointer-events-none">
+                        %
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-0.5 p-0.5 bg-slate-100 rounded-lg">
+                      {[
+                        { val: 16, label: '16% Padrão' },
+                        { val: 0, label: '0% Isento' },
+                      ].map(preset => {
+                        const active = productForm.vatRate === preset.val;
+                        return (
                           <button
                             key={preset.val}
                             type="button"
                             onClick={() => setProductForm({ ...productForm, vatRate: preset.val })}
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border cursor-pointer transition-colors ${
-                              productForm.vatRate === preset.val
-                                ? 'bg-corp-blue text-white border-corp-blue'
-                                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                            className={`py-1 rounded-md text-[11px] font-mono tabular-nums transition-all cursor-pointer whitespace-nowrap ${
+                              active
+                                ? 'bg-white text-[#16263c] font-bold shadow-2xs'
+                                : 'text-slate-500 hover:text-slate-800 font-medium'
                             }`}
                           >
                             {preset.label}
                           </button>
-                        ))}
-                      </div>
+                        );
+                      })}
                     </div>
-                    <input
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      max="100"
-                      value={productForm.vatRate ?? ''}
-                      onChange={e =>
-                        setProductForm({
-                          ...productForm,
-                          vatRate:
-                            e.target.value === ''
-                              ? undefined
-                              : Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)),
-                        })
-                      }
-                      placeholder="16"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono font-bold bg-white focus:outline-none focus:border-corp-blue"
-                    />
                   </div>
 
                   {/* ICE (%) opcional */}
-                  <div className="space-y-1.5">
-                    <label
-                      className="block text-xs font-semibold text-slate-700"
-                      title="Imposto sobre Consumos Específicos (aplicável apenas a bens especiais como bebidas, tabaco ou certos veículos)"
-                    >
-                      ICE (%) <span className="text-[10px] font-normal text-slate-400">(Opcional)</span>
-                    </label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      max="100"
-                      value={productForm.iceRate ?? ''}
-                      onChange={e =>
-                        setProductForm({
-                          ...productForm,
-                          iceRate:
-                            e.target.value === ''
-                              ? 0
-                              : Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)),
-                        })
-                      }
-                      placeholder="0"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono bg-white focus:outline-none focus:border-corp-blue"
-                    />
+                  <div className="p-4 sm:p-5 flex flex-col justify-between gap-2.5">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <label
+                        className="text-xs font-semibold text-slate-700"
+                        title="Imposto sobre Consumos Específicos (aplicável apenas a bens especiais como bebidas, tabaco ou certos veículos)"
+                      >
+                        ICE
+                      </label>
+                      <span className="text-[11px] text-slate-400">Opcional</span>
+                    </div>
+
+                    <div className="relative">
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        max="100"
+                        value={productForm.iceRate ?? ''}
+                        onChange={e =>
+                          setProductForm({
+                            ...productForm,
+                            iceRate:
+                              e.target.value === ''
+                                ? 0
+                                : Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)),
+                          })
+                        }
+                        placeholder="0.0"
+                        className="w-full h-10 pl-3 pr-8 rounded-lg border border-slate-200 text-sm font-mono tabular-nums font-semibold text-[#16263c] bg-white focus:outline-none focus:border-[#16263c] focus:ring-2 focus:ring-[#16263c]/10 transition-all"
+                      />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-mono font-semibold text-slate-400 pointer-events-none">
+                        %
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-0.5 p-0.5 bg-slate-100 rounded-lg">
+                      {[
+                        { val: 0, label: '0% N/A' },
+                        { val: 15, label: '15%' },
+                        { val: 20, label: '20%' },
+                      ].map(preset => {
+                        const active = (productForm.iceRate ?? 0) === preset.val;
+                        return (
+                          <button
+                            key={preset.val}
+                            type="button"
+                            onClick={() => setProductForm({ ...productForm, iceRate: preset.val })}
+                            className={`py-1 rounded-md text-[11px] font-mono tabular-nums transition-all cursor-pointer whitespace-nowrap ${
+                              active
+                                ? 'bg-white text-[#16263c] font-bold shadow-2xs'
+                                : 'text-slate-500 hover:text-slate-800 font-medium'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
 
+                {/* Executive Cascade Summary Footer */}
                 {(() => {
                   const da = Number(productForm.customsDutyRate) || 0;
                   const iva = productForm.vatRate !== undefined ? Number(productForm.vatRate) || 0 : 0;
@@ -1236,16 +1685,39 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   const unitPrice = Number(productForm.indicativePrice) || 0;
                   const estUnitTax = unitPrice * (effectiveRate / 100);
                   return (
-                    <div className="p-2.5 bg-white border border-amber-200/70 rounded-xl flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                      <span className="text-slate-600">
-                        Carga fiscal aduaneira efetiva s/ CIF (em cascata: DA {da}%{ice > 0 ? ` + ICE ${ice}%` : ''} + IVA {iva}%):
-                      </span>
-                      <div className="flex items-center gap-3 font-mono">
-                        <strong className="text-corp-orange text-xs">{effectiveRate.toFixed(2)}%</strong>
-                        {unitPrice > 0 && (
-                          <span className="text-slate-500">
-                            (≈ {productForm.currency || 'USD'} {estUnitTax.toFixed(2)}/{productForm.priceUnit || 'un'} s/ FOB)
+                    <div className="px-5 py-3.5 bg-slate-50/90 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                        <span className="font-medium text-slate-700">Incidência em cascata</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums">DA {da}%</span>
+                        {ice > 0 && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-mono tabular-nums">ICE {ice}%</span>
+                          </>
+                        )}
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums">IVA {iva}%</span>
+                      </div>
+
+                      <div className="flex items-center gap-5">
+                        <div className="text-right">
+                          <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                            Carga Efetiva s/ CIF
                           </span>
+                          <span className="font-mono tabular-nums text-base font-bold text-[#16263c]">
+                            {effectiveRate.toFixed(2)}%
+                          </span>
+                        </div>
+                        {unitPrice > 0 && (
+                          <div className="pl-5 border-l border-slate-200 text-right">
+                            <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                              Estimativa / {productForm.priceUnit || 'un'}
+                            </span>
+                            <span className="font-mono tabular-nums text-sm font-bold text-[#b94f22]">
+                              {productForm.currency || 'USD'} {estUnitTax.toFixed(2)}
+                            </span>
+                          </div>
                         )}
                       </div>
                     </div>

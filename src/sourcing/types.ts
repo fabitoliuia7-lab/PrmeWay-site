@@ -214,3 +214,72 @@ export interface SourcingConfig {
 }
 
 export type SourcingSettings = SourcingConfig;
+
+export type CommercialProposalStatus =
+  | 'rascunho'
+  | 'enviada'
+  | 'aprovada'
+  | 'recusada'
+  | 'expirada';
+
+export interface CommercialProposalItem {
+  id: string;
+  productId?: string;
+  name: string;
+  description: string;
+  hsCode: string;
+  unit: string;
+  quantity: number;
+  unitPriceUSD: number;
+  cbmUnit: number;
+  weightKg: number;
+  customsDutyRate: number;
+  iceRate: number;
+  vatRate: number;
+  lineMerchandiseUSD: number;
+  lineDutyUSD: number;
+  lineIceUSD: number;
+  lineVatUSD: number;
+}
+
+export interface CommercialProposal {
+  id: string; // PROP-0001
+  proposalNumber: string; // PW-PROP-2026-0001
+  title: string;
+  status: CommercialProposalStatus;
+  clientId?: string; // Sourcing CLI-xxxx
+  crmClientId?: string | null; // Linked ERP CRM client doc ID
+  clientName: string;
+  clientCompany: string;
+  clientNuit: string;
+  clientEmail: string;
+  clientPhone: string;
+  clientCity: string;
+  incoterm: IncotermType;
+  loadingPort: string;
+  destinationPort: string;
+  exchangeRateUsdMzn: number;
+  freightUSD: number;
+  insuranceUSD: number;
+  serviceFeeUSD: number;
+  localClearanceUSD: number;
+  includeCustomsTaxes: boolean;
+  paymentTerms: string;
+  validityDate: string;
+  deliveryEstimateDays: number;
+  notes: string;
+  items: CommercialProposalItem[];
+  subtotalMerchandiseUSD: number;
+  totalCifUSD: number;
+  totalCustomsTaxesUSD: number;
+  grandTotalUSD: number;
+  grandTotalMZN: number;
+  totalCbm: number;
+  totalWeightKg: number;
+  convertedSaleId?: string | null;
+  trackingCode?: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+

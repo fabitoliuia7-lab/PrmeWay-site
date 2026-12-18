@@ -6,6 +6,12 @@ import { GoogleGenAI, Type } from '@google/genai';
 import { requireAdmin } from './server/adminAuth';
 import { createIpLimiter, createChatBudget, positiveInteger } from './server/requestLimits';
 import { validateChatPayload, validateCustomTariff } from './server/validation';
+import {
+  classifyProductHsWithGemini,
+  mapGeminiError,
+  translateSourcingProductWithGemini,
+  validateSourcingProductAiInput,
+} from './server/sourcingAi';
 import { 
   PAUTA_MOCAMBIQUE, 
   obterTaxasPauta, 
@@ -803,6 +809,71 @@ app.post('/api/pauta/custom', adminLimiter, requireAdmin, (req: Request, res: Re
     res.status(400).json({ error: error instanceof Error ? error.message : 'Item pautal inválido.' });
   }
 });
+
+// =========================================================================
+// Sourcing AI Endpoints (Admin-only, server-side Gemini Interactions API)
+// =========================================================================
+const sourcingAiLimiter = createIpLimiter(25);
+
+app.post(
+  '/api/sourcing/ai-classify-hs',
+  sourcingAiLimiter,
+  requireAdmin,
+  async (req: Request, res: Response) => {
+    if (!apiKey) {
+      return res.status(503).json({
+        error: 'A chave da API Gemini não está configurada no servidor (Settings > Secrets).',
+      });
+    }
+    let validated;
+    try {
+      validated = validateSourcingProductAiInput(req.body);
+    } catch (error) {
+      return res.status(400).json({
+        error: error instanceof Error ? error.message : 'Dados do produto inválidos.',
+      });
+    }
+
+    try {
+      const result = await classifyProductHsWithGemini(ai, validated);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json(result);
+    } catch (err) {
+      const mapped = mapGeminiError(err);
+      return res.status(mapped.status).json({ error: mapped.message });
+    }
+  }
+);
+
+app.post(
+  '/api/sourcing/ai-translate-product',
+  sourcingAiLimiter,
+  requireAdmin,
+  async (req: Request, res: Response) => {
+    if (!apiKey) {
+      return res.status(503).json({
+        error: 'A chave da API Gemini não está configurada no servidor (Settings > Secrets).',
+      });
+    }
+    let validated;
+    try {
+      validated = validateSourcingProductAiInput(req.body);
+    } catch (error) {
+      return res.status(400).json({
+        error: error instanceof Error ? error.message : 'Dados do produto inválidos.',
+      });
+    }
+
+    try {
+      const result = await translateSourcingProductWithGemini(ai, validated);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json(result);
+    } catch (err) {
+      const mapped = mapGeminiError(err);
+      return res.status(mapped.status).json({ error: mapped.message });
+    }
+  }
+);
 
 // Track temporary quota backoff to prevent repeatedly throwing 402 errors to console
 let geminiQuotaDepletedUntil = 0;

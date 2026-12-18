@@ -13,7 +13,8 @@ import {
   Cloud,
   CloudOff,
   RefreshCw,
-  Lock
+  Lock,
+  FileCheck2
 } from 'lucide-react';
 import { 
   Supplier, 
@@ -25,7 +26,8 @@ import {
   CatalogDocument, 
   SourcingClient, 
   CrmClientSummary,
-  SourcingSettings 
+  SourcingSettings,
+  CommercialProposal
 } from './types';
 import { 
   loadSourcingData, 
@@ -47,16 +49,21 @@ import {
   removeQuotationFromFirestore,
   persistDocument,
   removeDocumentFromFirestore,
+  persistProposal,
+  removeProposalFromFirestore,
   removeClientFromFirestore,
   persistSourcingSettings,
   resetSourcingFirestoreToSeed,
 } from './storage';
+import { generateNextId } from './idGenerator';
+import { calculateProposalTotals } from './utils/proposalCalc';
 import { DashboardView } from './components/DashboardView';
 import { SuppliersView } from './components/SuppliersView';
 import { ProductsView } from './components/ProductsView';
 import { OrdersView } from './components/OrdersView';
 import { QuotationsView } from './components/QuotationsView';
 import { ProposalCompareView } from './components/ProposalCompareView';
+import { ProposalsView } from './components/ProposalsView';
 import { CatalogsDocumentsView } from './components/CatalogsDocumentsView';
 import { ClientsView } from './components/ClientsView';
 import { SettingsView } from './components/SettingsView';
@@ -175,6 +182,7 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
     order: null,
     quote: null
   });
+  const [draftProposalToEdit, setDraftProposalToEdit] = useState<CommercialProposal | null>(null);
 
   // --- Handlers: Suppliers ---
   const handleSaveSupplier = (supplier: Supplier, contacts: SupplierContact[]) => {
@@ -346,6 +354,127 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
     }));
 
     void runCloudMutation(() => removeDocumentFromFirestore(docId));
+  };
+
+  // --- Handlers: Commercial Proposals ---
+  const handleSaveProposal = (proposal: CommercialProposal) => {
+    setData(prev => {
+      const list = prev.proposals || [];
+      const existsIndex = list.findIndex(p => p.id === proposal.id);
+      const next = [...list];
+      if (existsIndex >= 0) {
+        next[existsIndex] = proposal;
+      } else {
+        next.unshift(proposal);
+      }
+      return { ...prev, proposals: next };
+    });
+
+    void runCloudMutation(async () => {
+      await persistProposal(proposal);
+    });
+  };
+
+  const handleDeleteProposal = (proposalId: string) => {
+    setData(prev => ({
+      ...prev,
+      proposals: (prev.proposals || []).filter(p => p.id !== proposalId)
+    }));
+
+    void runCloudMutation(() => removeProposalFromFirestore(proposalId));
+  };
+
+  const handlePromoteQuoteToMultiProductProposal = () => {
+    if (!proposalModal.order || !proposalModal.quote) return;
+    const order = proposalModal.order;
+    const quote = proposalModal.quote;
+    const product = data.products.find(p => p.id === quote.productId);
+    const client = data.clients.find(c => c.id === order.clientId);
+
+    const usdRate = data.settings.exchangeRates.USD_MZN || data.settings.exchangeRates.USD_TO_MZN || 64;
+    const cnyRate = data.settings.exchangeRates.USD_CNY || data.settings.exchangeRates.USD_TO_CNY || 7.23;
+    let unitPriceUSD = quote.unitPrice || 0;
+    if (quote.currency === 'CNY') unitPriceUSD = Number((unitPriceUSD / cnyRate).toFixed(2));
+    else if (quote.currency === 'MZN') unitPriceUSD = Number((unitPriceUSD / usdRate).toFixed(2));
+
+    const qty = quote.quotedQuantity ?? quote.quantity ?? order.quantity ?? 1;
+    const freightUSD = quote.estimatedFreightUSD ?? quote.estimatedFreight ?? 0;
+    const insuranceUSD = quote.estimatedInsuranceUSD ?? quote.estimatedInsurance ?? 0;
+
+    const draftItem = {
+      id: `ITEM-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+      productId: product?.id,
+      name: product?.namePt || order.requestedProduct,
+      description: product?.description || order.description || '',
+      hsCode: product?.hsCode || '',
+      unit: product?.priceUnit || 'unidade',
+      quantity: qty,
+      unitPriceUSD,
+      cbmUnit: product?.dimensions?.cbmUnit || 0.05,
+      weightKg: product?.weightKg || 1,
+      customsDutyRate: product?.customsDutyRate ?? 20,
+      iceRate: product?.iceRate ?? 0,
+      vatRate: product?.vatRate ?? 16,
+    };
+
+    const totals = calculateProposalTotals({
+      items: [draftItem],
+      freightUSD,
+      insuranceUSD,
+      serviceFeeUSD: 0,
+      localClearanceUSD: 0,
+      exchangeRateUsdMzn: usdRate,
+      includeCustomsTaxes: true,
+    });
+
+    const nextId = generateNextId('PROP', data.proposals || []);
+    const numSeq = nextId.replace('PROP-', '');
+    const now = new Date().toISOString();
+    const validity = new Date();
+    validity.setDate(validity.getDate() + 15);
+
+    const promoted: CommercialProposal = {
+      id: nextId,
+      proposalNumber: `PW-PROP-${new Date().getFullYear()}-${numSeq}`,
+      title: `Proposta ${order.requestedProduct} (${order.id})`,
+      status: 'rascunho',
+      clientId: client?.id,
+      crmClientId: client?.crmClientId || null,
+      clientName: client?.name || '',
+      clientCompany: client?.company || client?.name || 'Cliente',
+      clientNuit: client?.nuit || '',
+      clientEmail: client?.email || '',
+      clientPhone: client?.phone || '',
+      clientCity: client?.city || 'Maputo',
+      incoterm: quote.incoterm || 'CIF',
+      loadingPort: quote.loadingPort || 'Guangzhou',
+      destinationPort: quote.destinationPort || order.mozambiqueDestination || 'Porto de Maputo (CFM)',
+      exchangeRateUsdMzn: usdRate,
+      freightUSD,
+      insuranceUSD,
+      serviceFeeUSD: 0,
+      localClearanceUSD: 0,
+      includeCustomsTaxes: true,
+      paymentTerms: quote.paymentTerms || '50% na adjudicação, 50% antes do embarque',
+      validityDate: quote.validityDate || quote.validUntil || validity.toISOString().slice(0, 10),
+      deliveryEstimateDays: quote.estimatedDeliveryDays || 45,
+      notes: quote.notes || '',
+      items: totals.items,
+      subtotalMerchandiseUSD: totals.subtotalMerchandiseUSD,
+      totalCifUSD: totals.totalCifUSD,
+      totalCustomsTaxesUSD: totals.totalCustomsTaxesUSD,
+      grandTotalUSD: totals.grandTotalUSD,
+      grandTotalMZN: totals.grandTotalMZN,
+      totalCbm: totals.totalCbm,
+      totalWeightKg: totals.totalWeightKg,
+      createdBy: 'PrimeWay Admin',
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    setProposalModal({ isOpen: false, order: null, quote: null });
+    setDraftProposalToEdit(promoted);
+    setActiveTab('propostas');
   };
 
   // --- Handlers: Clients (Bi-directional CRM Sync) ---
@@ -557,6 +686,7 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
     { id: 'pedidos', label: 'Pedidos', icon: ClipboardList, count: data.orders.length },
     { id: 'cotacoes', label: 'Cotações', icon: FileText, count: data.quotes.length },
     { id: 'comparacao', label: 'Comparar', icon: Scale },
+    { id: 'propostas', label: 'Propostas', icon: FileCheck2, count: (data.proposals || []).length },
     { id: 'documentos', label: 'Documentos', icon: FolderDown, count: data.documents.length },
     { id: 'clientes', label: 'Clientes', icon: Users, count: data.clients.length },
     { id: 'configuracoes', label: 'Definições', icon: SettingsIcon }
@@ -701,6 +831,7 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
             products={data.products}
             orders={data.orders}
             quotes={data.quotes}
+            proposals={data.proposals}
             clients={data.clients}
             onNavigateTab={(tab, orderId) => {
               if (tab === 'calculadora') {
@@ -794,6 +925,22 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
           />
         )}
 
+        {activeTab === 'propostas' && (
+          <ProposalsView
+            proposals={data.proposals || []}
+            products={data.products}
+            relations={data.relations}
+            clients={data.clients}
+            crmClients={crmClients}
+            settings={data.settings}
+            onSaveProposal={handleSaveProposal}
+            onDeleteProposal={handleDeleteProposal}
+            onOpenCrmClient={onOpenCrmClient}
+            initialDraftProposal={draftProposalToEdit}
+            onConsumeInitialDraft={() => setDraftProposalToEdit(null)}
+          />
+        )}
+
         {activeTab === 'documentos' && (
           <CatalogsDocumentsView
             documents={data.documents}
@@ -840,6 +987,7 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
           client={data.clients.find(c => c.id === proposalModal.order?.clientId)}
           settings={data.settings}
           onClose={() => setProposalModal({ isOpen: false, order: null, quote: null })}
+          onSaveToHistory={handlePromoteQuoteToMultiProductProposal}
         />
       )}
     </div>

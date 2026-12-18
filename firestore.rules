@@ -382,6 +382,64 @@ service cloud.firestore {
              (!data.keys().hasAny(['notes']) || (data.notes is string && data.notes.size() <= 2000));
     }
 
+    function isValidSourcingProposal(data) {
+      return data.keys().hasAll([
+               'id', 'proposalNumber', 'title', 'status', 'clientName', 'incoterm',
+               'exchangeRateUsdMzn', 'includeCustomsTaxes', 'items',
+               'subtotalMerchandiseUSD', 'totalCifUSD', 'totalCustomsTaxesUSD',
+               'grandTotalUSD', 'grandTotalMZN', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'proposalNumber', 'title', 'status', 'clientId', 'crmClientId',
+               'clientName', 'clientCompany', 'clientNuit', 'clientEmail', 'clientPhone', 'clientCity',
+               'incoterm', 'loadingPort', 'destinationPort', 'exchangeRateUsdMzn',
+               'freightUSD', 'insuranceUSD', 'serviceFeeUSD', 'localClearanceUSD',
+               'includeCustomsTaxes', 'paymentTerms', 'validityDate', 'deliveryEstimateDays',
+               'notes', 'items', 'subtotalMerchandiseUSD', 'totalCifUSD',
+               'totalCustomsTaxesUSD', 'grandTotalUSD', 'grandTotalMZN',
+               'totalCbm', 'totalWeightKg', 'convertedSaleId', 'trackingCode',
+               'createdBy', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.id) &&
+             data.proposalNumber is string && data.proposalNumber.size() > 0 && data.proposalNumber.size() <= 64 &&
+             data.title is string && data.title.size() > 0 && data.title.size() <= 300 &&
+             data.status in ['rascunho', 'enviada', 'aprovada', 'recusada', 'expirada'] &&
+             (!data.keys().hasAny(['clientId']) || data.clientId == null || (data.clientId is string && data.clientId.size() <= 128)) &&
+             (!data.keys().hasAny(['crmClientId']) || data.crmClientId == null || (data.crmClientId is string && data.crmClientId.size() <= 128)) &&
+             data.clientName is string && data.clientName.size() > 0 && data.clientName.size() <= 200 &&
+             (!data.keys().hasAny(['clientCompany']) || (data.clientCompany is string && data.clientCompany.size() <= 300)) &&
+             (!data.keys().hasAny(['clientNuit']) || (data.clientNuit is string && data.clientNuit.size() <= 64)) &&
+             (!data.keys().hasAny(['clientEmail']) || isValidOptionalEmail(data.clientEmail)) &&
+             (!data.keys().hasAny(['clientPhone']) || (data.clientPhone is string && data.clientPhone.size() <= 64)) &&
+             (!data.keys().hasAny(['clientCity']) || (data.clientCity is string && data.clientCity.size() <= 120)) &&
+             data.incoterm in ['EXW', 'FOB', 'CIF', 'DDP'] &&
+             (!data.keys().hasAny(['loadingPort']) || (data.loadingPort is string && data.loadingPort.size() <= 150)) &&
+             (!data.keys().hasAny(['destinationPort']) || (data.destinationPort is string && data.destinationPort.size() <= 150)) &&
+             data.exchangeRateUsdMzn is number && data.exchangeRateUsdMzn > 0 &&
+             (!data.keys().hasAny(['freightUSD']) || (data.freightUSD is number && data.freightUSD >= 0)) &&
+             (!data.keys().hasAny(['insuranceUSD']) || (data.insuranceUSD is number && data.insuranceUSD >= 0)) &&
+             (!data.keys().hasAny(['serviceFeeUSD']) || (data.serviceFeeUSD is number && data.serviceFeeUSD >= 0)) &&
+             (!data.keys().hasAny(['localClearanceUSD']) || (data.localClearanceUSD is number && data.localClearanceUSD >= 0)) &&
+             data.includeCustomsTaxes is bool &&
+             (!data.keys().hasAny(['paymentTerms']) || (data.paymentTerms is string && data.paymentTerms.size() <= 500)) &&
+             (!data.keys().hasAny(['validityDate']) || (data.validityDate is string && data.validityDate.size() <= 64)) &&
+             (!data.keys().hasAny(['deliveryEstimateDays']) || (data.deliveryEstimateDays is number && data.deliveryEstimateDays >= 0)) &&
+             (!data.keys().hasAny(['notes']) || (data.notes is string && data.notes.size() <= 4000)) &&
+             data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map &&
+             data.subtotalMerchandiseUSD is number && data.subtotalMerchandiseUSD >= 0 &&
+             data.totalCifUSD is number && data.totalCifUSD >= 0 &&
+             data.totalCustomsTaxesUSD is number && data.totalCustomsTaxesUSD >= 0 &&
+             data.grandTotalUSD is number && data.grandTotalUSD >= 0 &&
+             data.grandTotalMZN is number && data.grandTotalMZN >= 0 &&
+             (!data.keys().hasAny(['totalCbm']) || (data.totalCbm is number && data.totalCbm >= 0)) &&
+             (!data.keys().hasAny(['totalWeightKg']) || (data.totalWeightKg is number && data.totalWeightKg >= 0)) &&
+             (!data.keys().hasAny(['convertedSaleId']) || data.convertedSaleId == null || (data.convertedSaleId is string && data.convertedSaleId.size() <= 128)) &&
+             (!data.keys().hasAny(['trackingCode']) || data.trackingCode == null || (data.trackingCode is string && data.trackingCode.size() <= 64)) &&
+             (!data.keys().hasAny(['createdBy']) || (data.createdBy is string && data.createdBy.size() <= 254)) &&
+             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64 &&
+             data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 64;
+    }
+
     function isValidSourcingSettings(data) {
       return data.keys().hasAll(['exchangeRates', 'defaultLoadingPorts', 'mozambiqueDestinations', 'productCategories']) &&
              data.keys().hasOnly(['exchangeRates', 'defaultLoadingPorts', 'defaultChinesePorts', 'mozambiqueDestinations', 'productCategories']) &&
@@ -488,7 +546,10 @@ service cloud.firestore {
     function isValidErpSale(data) {
       return data.keys().hasAll(['title', 'clientId', 'type', 'status', 'amount', 'updatedAt']) &&
              data.keys().hasOnly([
-               'title', 'clientId', 'type', 'status', 'amount', 'notes',
+               'title', 'clientId', 'type', 'status', 'amount', 'amountUSD',
+               'proposalId', 'proposalNumber', 'trackingCode', 'incoterm',
+               'loadingPort', 'destinationPort', 'containerOrBl', 'etd', 'eta',
+               'totalCbm', 'totalWeightKg', 'notes',
                'createdAt', 'updatedAt', 'ownerId', 'userEmail'
              ]) &&
              data.title is string && data.title.size() > 0 && data.title.size() <= 300 &&
@@ -496,6 +557,18 @@ service cloud.firestore {
              data.type is string && data.type.size() > 0 && data.type.size() <= 150 &&
              data.status in ['Pending', 'Negotiating', 'Purchased', 'In Transit', 'Customs', 'Delivered', 'Cancelled'] &&
              data.amount is number && data.amount >= 0 &&
+             (!data.keys().hasAny(['amountUSD']) || (data.amountUSD is number && data.amountUSD >= 0)) &&
+             (!data.keys().hasAny(['proposalId']) || data.proposalId == null || (data.proposalId is string && data.proposalId.size() <= 128)) &&
+             (!data.keys().hasAny(['proposalNumber']) || data.proposalNumber == null || (data.proposalNumber is string && data.proposalNumber.size() <= 64)) &&
+             (!data.keys().hasAny(['trackingCode']) || data.trackingCode == null || (data.trackingCode is string && data.trackingCode.size() <= 64)) &&
+             (!data.keys().hasAny(['incoterm']) || (data.incoterm is string && data.incoterm.size() <= 16)) &&
+             (!data.keys().hasAny(['loadingPort']) || (data.loadingPort is string && data.loadingPort.size() <= 150)) &&
+             (!data.keys().hasAny(['destinationPort']) || (data.destinationPort is string && data.destinationPort.size() <= 150)) &&
+             (!data.keys().hasAny(['containerOrBl']) || (data.containerOrBl is string && data.containerOrBl.size() <= 120)) &&
+             (!data.keys().hasAny(['etd']) || (data.etd is string && data.etd.size() <= 32)) &&
+             (!data.keys().hasAny(['eta']) || (data.eta is string && data.eta.size() <= 32)) &&
+             (!data.keys().hasAny(['totalCbm']) || (data.totalCbm is number && data.totalCbm >= 0)) &&
+             (!data.keys().hasAny(['totalWeightKg']) || (data.totalWeightKg is number && data.totalWeightKg >= 0)) &&
              (!data.keys().hasAny(['notes']) || (data.notes is string && data.notes.size() <= 4000)) &&
              data.updatedAt is timestamp &&
              (!data.keys().hasAny(['createdAt']) || data.createdAt is timestamp) &&
@@ -895,6 +968,17 @@ service cloud.firestore {
                        incoming().id == existing().id &&
                        incoming().uploadedAt == existing().uploadedAt;
       allow delete: if isValidId(documentId) && isAdmin();
+    }
+
+    match /sourcing_proposals/{proposalId} {
+      allow get: if isValidId(proposalId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(proposalId) && isAdmin() && isValidSourcingProposal(incoming()) &&
+                       incoming().id == proposalId;
+      allow update: if isValidId(proposalId) && isAdmin() && isValidSourcingProposal(incoming()) &&
+                       incoming().id == existing().id &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(proposalId) && isAdmin();
     }
 
     match /sourcing_settings/{settingId} {

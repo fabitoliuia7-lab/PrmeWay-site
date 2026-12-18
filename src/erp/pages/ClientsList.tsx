@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
 import { db } from '../../firebase';
-import { Plus, Search, ChevronRight } from 'lucide-react';
+import { Plus, Search, ChevronRight, Download } from 'lucide-react';
 import { ErpOperationType, logErpFirestoreError, useErp } from '../ErpContext';
 import { ACQUISITION_CHANNELS, ErpEmployeeRecord } from '../constants/commercial';
+import { exportToCsv } from '../../utils/exportCsv';
+import { useUiFeedback } from '../../components/UiFeedbackContext';
 
 export default function ClientsList() {
   const [clients, setClients] = useState<any[]>([]);
@@ -13,6 +15,7 @@ export default function ClientsList() {
   const [employeeFilter, setEmployeeFilter] = useState<string>('todos');
   const [channelFilter, setChannelFilter] = useState<string>('todos');
   const { navigate } = useErp();
+  const { toastSuccess, toastWarning } = useUiFeedback();
 
   useEffect(() => {
     const q = query(collection(db, 'clients'), orderBy('name'));
@@ -89,14 +92,62 @@ export default function ClientsList() {
           <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#3e83b8] block mb-1">CRM &amp; Sourcing</span>
           <h1 className="font-heading text-2xl font-bold text-[#16263c]">Gestão de Clientes</h1>
         </div>
-        <button
-          type="button"
-          onClick={() => navigate('/clients/new')}
-          className="flex items-center gap-2 bg-[#16263c] text-white px-4 py-2.5 rounded-md font-semibold text-xs uppercase tracking-wider hover:bg-[#233856] transition-colors cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          Novo Cliente
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (filtered.length === 0) {
+                toastWarning('Não existem clientes filtrados para exportar.');
+                return;
+              }
+              exportToCsv(
+                'primeway_clientes_crm.csv',
+                [
+                  'Nome',
+                  'Empresa',
+                  'NUIT',
+                  'Email',
+                  'Telefone',
+                  'Cidade',
+                  'Setor',
+                  'Status',
+                  'Canal de Aquisição',
+                  'Detalhe do Canal',
+                  'Vendedor Responsável',
+                  'Código Sourcing',
+                ],
+                filtered.map(c => [
+                  c.name || '',
+                  c.company || '',
+                  c.nuit || '',
+                  c.email || '',
+                  c.phone || '',
+                  c.city || '',
+                  c.sector || '',
+                  c.status || '',
+                  c.acquisitionChannel || '',
+                  c.acquisitionDetail || '',
+                  c.assignedEmployeeName || c.acquiredByEmployeeName || '',
+                  c.sourcingClientId || '',
+                ])
+              );
+              toastSuccess(`Exportados ${filtered.length} cliente(s) para Excel (CSV).`);
+            }}
+            className="flex items-center gap-2 bg-white text-[#16263c] border border-slate-200 hover:border-[#3e83b8] hover:text-[#3e83b8] px-3.5 py-2.5 rounded-md font-semibold text-xs uppercase tracking-wider transition-colors cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+            Exportar Excel
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate('/clients/new')}
+            className="flex items-center gap-2 bg-[#16263c] text-white px-4 py-2.5 rounded-md font-semibold text-xs uppercase tracking-wider hover:bg-[#233856] transition-colors cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            Novo Cliente
+          </button>
+        </div>
       </div>
 
       <div className="bg-white rounded-lg border border-[#dfe3e6] shadow-sm overflow-hidden">

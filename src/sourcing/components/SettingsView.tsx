@@ -10,6 +10,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { SourcingSettings } from '../types';
+import { useUiFeedback } from '../../components/UiFeedbackContext';
 
 interface SettingsViewProps {
   settings: SourcingSettings;
@@ -22,6 +23,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSaveSettings,
   onResetSeedData
 }) => {
+  const { toastSuccess, confirm } = useUiFeedback();
   const [formData, setFormData] = useState<SourcingSettings>({ ...settings });
   const [savedSuccess, setSavedSuccess] = useState(false);
 
@@ -33,6 +35,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     e.preventDefault();
     onSaveSettings(formData);
     setSavedSuccess(true);
+    toastSuccess('Configurações de sourcing guardadas.');
     setTimeout(() => setSavedSuccess(false), 3000);
   };
 
@@ -289,9 +292,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="flex items-center justify-between pt-2">
           <button
             type="button"
-            onClick={() => {
-              if (window.confirm('Deseja restaurar os dados de demonstração de sourcing?')) {
+            onClick={async () => {
+              const ok = await confirm({
+                title: 'Restaurar Dados de Exemplo',
+                message: 'Deseja restaurar os dados de demonstração de sourcing? Esta ação substitui os registos locais de exemplo.',
+                confirmLabel: 'Restaurar',
+                tone: 'warning',
+              });
+              if (ok) {
                 onResetSeedData();
+                toastSuccess('Dados de demonstração restaurados.');
               }
             }}
             className="text-xs text-slate-400 hover:text-slate-600 flex items-center gap-1"

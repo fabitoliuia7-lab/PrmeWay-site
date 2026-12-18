@@ -1,11 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { doc, getDoc, getDocs, setDoc, updateDoc, serverTimestamp, deleteDoc, collection, onSnapshot, query, orderBy, addDoc, limit, where } from 'firebase/firestore';
 import { db } from '../../firebase';
-import { ArrowLeft, Save, Trash2, MessageCircle, Phone, Calendar, Mail, FileText, ArrowUpRight, Plus, CheckCircle2, Clock, Package, Link2, UserCheck, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Save, Trash2, MessageCircle, Phone, Calendar, Mail, FileText, ArrowUpRight, Plus, CheckCircle2, Clock, Package, Link2, UserCheck, AlertTriangle, FileCheck2, Ship, Loader2 } from 'lucide-react';
 import { ErpOperationType, logErpFirestoreError, useErp } from '../ErpContext';
 import { DebitNoteRecord, ReceivableInvoiceItem, formatCurrencyDisplay } from '../finance/types';
-import { syncErpClientToSourcing } from '../../sourcing/storage';
-import type { SourcingClient, SourcingOrder } from '../../sourcing/types';
+import { persistProposal, SOURCING_COLLECTIONS, syncErpClientToSourcing } from '../../sourcing/storage';
+import type { CommercialProposal, CommercialProposalStatus, SourcingClient, SourcingOrder } from '../../sourcing/types';
+import { PROPOSAL_STATUS_META } from '../../sourcing/utils/proposalCalc';
+import { convertProposalToOperation } from '../../sourcing/utils/proposalConversion';
+import { CommercialProposalPdfModal } from '../../sourcing/components/CommercialProposalPdfModal';
+import { useUiFeedback } from '../../components/UiFeedbackContext';
 import { ACQUISITION_CHANNELS, ErpEmployeeRecord } from '../constants/commercial';
 
 interface ClientDetailProps {
@@ -24,6 +28,7 @@ const SOURCING_STATUS_LABELS: Record<string, string> = {
 
 export default function ClientDetail({ id }: ClientDetailProps) {
   const { navigate, user, onOpenDebitNote, onOpenSourcing } = useErp();
+  const { toastSuccess, toastError, confirm } = useUiFeedback();
   const isNew = id === 'new';
 
   const [formData, setFormData] = useState({
@@ -55,6 +60,9 @@ export default function ClientDetail({ id }: ClientDetailProps) {
   const [allReceivables, setAllReceivables] = useState<ReceivableInvoiceItem[]>([]);
   const [allSourcingClients, setAllSourcingClients] = useState<SourcingClient[]>([]);
   const [allSourcingOrders, setAllSourcingOrders] = useState<SourcingOrder[]>([]);
+  const [allProposals, setAllProposals] = useState<CommercialProposal[]>([]);
+  const [previewProposal, setPreviewProposal] = useState<CommercialProposal | null>(null);
+  const [convertingProposalId, setConvertingProposalId] = useState<string | null>(null);
   const [loadingDocs, setLoadingDocs] = useState(false);
 
   useEffect(() => {
@@ -141,8 +149,9 @@ export default function ClientDetail({ id }: ClientDetailProps) {
         getDocs(query(collection(db, 'fin_receivables'), where('companyCode', '==', 'PRIMEWAY'))),
         getDocs(collection(db, 'sourcing_clients')),
         getDocs(collection(db, 'sourcing_orders')),
+        getDocs(collection(db, SOURCING_COLLECTIONS.proposals)),
       ])
-        .then(([dnSnap, arSnap, scSnap, soSnap]) => {
+        .then(([dnSnap, arSnap, scSnap, soSnap, propSnap]) => {
           setAllDebitNotes(
             dnSnap.docs.map((d) => ({
               id: d.id,
@@ -154,6 +163,7 @@ export default function ClientDetail({ id }: ClientDetailProps) {
           );
           setAllSourcingClients(scSnap.docs.map((d) => d.data() as SourcingClient));
           setAllSourcingOrders(soSnap.docs.map((d) => d.data() as SourcingOrder));
+          setAllProposals(propSnap.docs.map((d) => d.data() as CommercialProposal));
         })
         .catch(() => {})
         .finally(() => setLoadingDocs(false));
@@ -163,7 +173,14 @@ export default function ClientDetail({ id }: ClientDetailProps) {
     }
   }, [id, isNew]);
 
-  const { clientDebitNotes, clientReceivables, linkedArByDebitId, linkedSourcingClient, clientSourcingOrders } = useMemo(() => {
+  const {
+    clientDebitNotes,
+    clientReceivables,
+    linkedArByDebitId,
+    linkedSourcingClient,
+    clientSourcingOrders,
+    clientProposals,
+  } = useMemo(() => {
     const normName = formData.name.trim().toLowerCase();
     const normCompany = formData.company.trim().toLowerCase();
 
@@ -206,14 +223,76 @@ export default function ClientDetail({ id }: ClientDetailProps) {
       .filter((ord) => matchedScIds.has(ord.clientId))
       .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
 
+    const matchedProposals = allProposals
+      .filter(
+        (p) =>
+          p.crmClientId === id ||
+          (p.clientId && matchedScIds.has(p.clientId)) ||
+          matchesText(p.clientCompany) ||
+          matchesText(p.clientName)
+      )
+      .sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
+
     return {
       clientDebitNotes: matchedDn,
       clientReceivables: matchedAr,
       linkedArByDebitId: arMap,
       linkedSourcingClient: primarySourcingClient,
       clientSourcingOrders: matchedOrders,
+      clientProposals: matchedProposals,
     };
-  }, [allDebitNotes, allReceivables, allSourcingClients, allSourcingOrders, formData.name, formData.company, id, sourcingClientId]);
+  }, [allDebitNotes, allReceivables, allSourcingClients, allSourcingOrders, allProposals, formData.name, formData.company, id, sourcingClientId]);
+
+  const handleProposalStatusChange = async (
+    proposal: CommercialProposal,
+    nextStatus: CommercialProposalStatus
+  ) => {
+    const updated: CommercialProposal = {
+      ...proposal,
+      status: nextStatus,
+      crmClientId: proposal.crmClientId || id,
+      updatedAt: new Date().toISOString(),
+    };
+    try {
+      const saved = await persistProposal(updated);
+      setAllProposals(prev => prev.map(p => (p.id === saved.id ? saved : p)));
+      if (previewProposal?.id === saved.id) {
+        setPreviewProposal(saved);
+      }
+      toastSuccess(`Estado da proposta ${saved.proposalNumber} atualizado para ${PROPOSAL_STATUS_META[nextStatus].label}.`);
+    } catch {
+      toastError('Não foi possível atualizar o estado da proposta.');
+    }
+  };
+
+  const handleConvertProposalToOperation = async (proposal: CommercialProposal) => {
+    if (proposal.convertedSaleId) {
+      navigate(`/sales/${proposal.convertedSaleId}`);
+      return;
+    }
+    const ok = await confirm({
+      title: 'Converter Proposta em Operação Logística',
+      message: `Deseja aprovar a proposta ${proposal.proposalNumber}, criar a Operação de Importação e gerar o código de rastreio público do cliente?`,
+      confirmLabel: 'Converter em Operação',
+      tone: 'primary',
+    });
+    if (!ok) return;
+
+    setConvertingProposalId(proposal.id);
+    try {
+      const result = await convertProposalToOperation({
+        ...proposal,
+        crmClientId: proposal.crmClientId || id,
+      });
+      setAllProposals(prev => prev.map(p => (p.id === result.updatedProposal.id ? result.updatedProposal : p)));
+      toastSuccess(`Operação criada! Código de rastreio: ${result.trackingCode}`);
+      navigate(`/sales/${result.saleId}`);
+    } catch {
+      toastError('Não foi possível converter a proposta em operação.');
+    } finally {
+      setConvertingProposalId(null);
+    }
+  };
 
   const handleAddInteraction = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -772,6 +851,130 @@ export default function ClientDetail({ id }: ClientDetailProps) {
         <div className="mt-8 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="p-5 sm:p-6 border-b border-slate-100 bg-slate-50/50 flex flex-wrap items-center justify-between gap-3">
             <div>
+              <h2 className="text-lg font-bold text-[#16263c] flex items-center gap-2">
+                <FileCheck2 className="w-4 h-4 text-[#b94f22]" />
+                Propostas Comerciais ({clientProposals.length})
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Propostas multi-produto geradas no Sourcing e vinculadas ao histórico deste cliente.
+              </p>
+            </div>
+            {onOpenSourcing && (
+              <button
+                type="button"
+                onClick={() => onOpenSourcing('propostas')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#b94f22] hover:bg-[#a0431c] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Nova Proposta no Sourcing
+              </button>
+            )}
+          </div>
+
+          <div className="p-5 sm:p-6">
+            {loadingDocs ? (
+              <div className="py-4 text-xs text-slate-500">A carregar propostas comerciais...</div>
+            ) : clientProposals.length === 0 ? (
+              <div className="p-4 rounded-lg border border-dashed border-slate-200 text-xs text-slate-500">
+                Nenhuma proposta comercial registada ainda para este cliente.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg max-h-80 overflow-y-auto">
+                {clientProposals.map((prop) => {
+                  const meta = PROPOSAL_STATUS_META[prop.status] || PROPOSAL_STATUS_META.rascunho;
+                  return (
+                    <div key={prop.id} className="p-3.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-mono font-bold text-[#16263c]">{prop.proposalNumber}</span>
+                          <span className="text-[10px] font-mono text-slate-500">
+                            {prop.incoterm} · {prop.items.length} {prop.items.length === 1 ? 'item' : 'itens'}
+                          </span>
+                          {prop.trackingCode && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono text-[10px] font-bold">
+                              <Ship className="w-3 h-3" />
+                              {prop.trackingCode}
+                            </span>
+                          )}
+                        </div>
+                        <div className="font-semibold text-slate-800 truncate">{prop.title}</div>
+                        <div className="text-[11px] text-slate-500 font-mono">
+                          Validade: {prop.validityDate || '—'} · {(prop.totalCbm || 0).toFixed(2)} m³ · {(prop.totalWeightKg || 0).toLocaleString('pt-BR')} kg
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <div className="text-left sm:text-right">
+                          <div className="font-mono font-bold text-[#16263c] tabular-nums">
+                            USD ${(prop.grandTotalUSD || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </div>
+                          <div className="text-[11px] font-mono text-slate-500 tabular-nums">
+                            {(prop.grandTotalMZN || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MZN
+                          </div>
+                        </div>
+
+                        <select
+                          value={prop.status}
+                          onChange={(e) =>
+                            void handleProposalStatusChange(prop, e.target.value as CommercialProposalStatus)
+                          }
+                          className={`px-2 py-1 rounded border text-[11px] font-bold cursor-pointer focus:outline-none ${meta.badgeClass}`}
+                          aria-label={`Estado da proposta ${prop.proposalNumber}`}
+                        >
+                          <option value="rascunho">Rascunho</option>
+                          <option value="enviada">Enviada</option>
+                          <option value="aprovada">Aprovada</option>
+                          <option value="recusada">Recusada</option>
+                          <option value="expirada">Expirada</option>
+                        </select>
+
+                        {prop.convertedSaleId ? (
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/sales/${prop.convertedSaleId}`)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            <Ship className="w-3.5 h-3.5" />
+                            Abrir Operação
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={convertingProposalId === prop.id}
+                            onClick={() => void handleConvertProposalToOperation(prop)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                          >
+                            {convertingProposalId === prop.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Ship className="w-3.5 h-3.5" />
+                            )}
+                            Converter
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => setPreviewProposal(prop)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#16263c] hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          Ver / PDF
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {!isNew && (
+        <div className="mt-8 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="p-5 sm:p-6 border-b border-slate-100 bg-slate-50/50 flex flex-wrap items-center justify-between gap-3">
+            <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-lg font-bold text-[#16263c] flex items-center gap-2">
                   <Package className="w-4 h-4 text-[#3e83b8]" />
@@ -921,6 +1124,17 @@ export default function ClientDetail({ id }: ClientDetailProps) {
           </div>
         </div>
       )}
+
+      <CommercialProposalPdfModal
+        isOpen={Boolean(previewProposal)}
+        proposal={previewProposal}
+        onClose={() => setPreviewProposal(null)}
+        onStatusChange={
+          previewProposal
+            ? (nextStatus) => void handleProposalStatusChange(previewProposal, nextStatus)
+            : undefined
+        }
+      />
     </div>
   );
 }
