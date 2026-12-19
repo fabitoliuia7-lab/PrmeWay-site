@@ -898,6 +898,9 @@ export function sanitizeProductForFirestore(p: ProductItem): ProductItem {
     customsDutyRate: p.customsDutyRate !== undefined && Number.isFinite(Number(p.customsDutyRate))
       ? Math.min(100, Math.max(0, Number(p.customsDutyRate)))
       : undefined,
+    surtaxRate: p.surtaxRate !== undefined && Number.isFinite(Number(p.surtaxRate))
+      ? Math.min(100, Math.max(0, Number(p.surtaxRate)))
+      : undefined,
     vatRate: p.vatRate !== undefined && Number.isFinite(Number(p.vatRate))
       ? Math.min(100, Math.max(0, Number(p.vatRate)))
       : undefined,
@@ -1065,10 +1068,12 @@ export function sanitizeProposalForFirestore(p: CommercialProposal): CommercialP
       cbmUnit: Math.max(0, Number(item.cbmUnit) || 0),
       weightKg: Math.max(0, Number(item.weightKg) || 0),
       customsDutyRate: Math.min(100, Math.max(0, Number(item.customsDutyRate) || 0)),
+      surtaxRate: Math.min(100, Math.max(0, Number(item.surtaxRate) || 0)),
       iceRate: Math.min(100, Math.max(0, Number(item.iceRate) || 0)),
       vatRate: Math.min(100, Math.max(0, Number(item.vatRate) || 0)),
       lineMerchandiseUSD: Math.max(0, Number(item.lineMerchandiseUSD) || 0),
       lineDutyUSD: Math.max(0, Number(item.lineDutyUSD) || 0),
+      lineSurtaxUSD: Math.max(0, Number(item.lineSurtaxUSD) || 0),
       lineIceUSD: Math.max(0, Number(item.lineIceUSD) || 0),
       lineVatUSD: Math.max(0, Number(item.lineVatUSD) || 0),
     })

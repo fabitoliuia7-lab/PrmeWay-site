@@ -20,6 +20,7 @@ export interface HsClassificationCandidate {
   officialDescription: string;
   categoryOrSubchapter: string;
   customsDutyRate: number;
+  surtaxRate: number;
   iceRate: number;
   vatRate: number;
   confidence: 'alta' | 'media' | 'baixa';
@@ -190,8 +191,8 @@ Analise o produto descrito (mesmo que o nome esteja em inglês ou chinês) e sug
 Para cada candidato:
 - Forneça o código SH de 8 dígitos mais correto segundo as Regras Gerais de Interpretação do Sistema Harmonizado.
 - Forneça a descrição pautal em português claro e uma justificação objetiva (1-2 frases) explicando o enquadramento.
-- Indique a alíquota esperada em Moçambique (DA: 0%, 5%, 7.5% ou 20%; IVA: normalmente 16% ou 0% se isento; ICE: 0% na maioria dos bens ou taxa específica se aplicável).
-- Em customsNotes, indique de forma breve se a mercadoria costuma exigir licenças/certificados em Moçambique (ex.: INNOQ, MISAU, MADER, MIREME, certificação elétrica, inspeção pré-embarque) ou atenção especial no despacho.
+- Indique a alíquota esperada em Moçambique (DA: 0%, 5%, 7.5% ou 20%; Sobretaxa: 0% na maioria dos bens ou a taxa de protecção aplicável se o produto estiver sujeito a sobretaxa de importação em Moçambique como açúcar, cimento, certos aços/tubos; IVA: normalmente 16% ou 0% se isento; ICE: 0% na maioria dos bens ou taxa específica se aplicável).
+- Em customsNotes, indique de forma breve se a mercadoria costuma exigir licenças/certificados em Moçambique (ex.: INNOQ, MISAU, MADER, MIREME, certificação elétrica, inspeção pré-embarque) ou se está sujeita a sobretaxa/quota de protecção da indústria nacional.
 - Em suggestedSearchTerms, indique 2 a 4 termos técnicos em português adequados para pesquisar na Pauta Aduaneira AT.
 Responda estritamente em JSON válido conforme o schema.`;
 
@@ -224,6 +225,10 @@ Responda estritamente em JSON válido conforme o schema.`;
                   type: 'number',
                   description: 'Taxa estimada de Direitos Aduaneiros (%) em Moçambique',
                 },
+                surtaxRate: {
+                  type: 'number',
+                  description: 'Taxa estimada de Sobretaxa de importação (%) em Moçambique (0 se não aplicável)',
+                },
                 iceRate: {
                   type: 'number',
                   description: 'Taxa estimada de ICE (%) em Moçambique (0 se não aplicável)',
@@ -245,6 +250,7 @@ Responda estritamente em JSON válido conforme o schema.`;
                 'hsCode',
                 'descriptionPt',
                 'customsDutyRate',
+                'surtaxRate',
                 'iceRate',
                 'vatRate',
                 'confidence',
@@ -276,6 +282,7 @@ Responda estritamente em JSON válido conforme o schema.`;
       hsCode?: string;
       descriptionPt?: string;
       customsDutyRate?: number;
+      surtaxRate?: number;
       iceRate?: number;
       vatRate?: number;
       confidence?: 'alta' | 'media' | 'baixa';
@@ -319,6 +326,7 @@ Responda estritamente em JSON válido conforme o schema.`;
       customsDutyRate: matchedAt
         ? clampRate(matchedAt.direitos, 20)
         : clampRate(cand.customsDutyRate, 20),
+      surtaxRate: clampRate(cand.surtaxRate, 0),
       iceRate: matchedAt
         ? clampRate(matchedAt.ice ?? 0, 0)
         : clampRate(cand.iceRate, 0),

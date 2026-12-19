@@ -96,6 +96,7 @@ export interface ContentorItem {
 
   // 2. Pauta Aduaneira de Moçambique (Estado / DU Oficial)
   direitosPerc: number | string;
+  sobretaxaPerc?: number | string;
   icePerc: number | string;
   ivaPerc: number | string;
   tsaAduaneiroMzn: number | string;
@@ -145,6 +146,7 @@ export const createCleanContentorItem = (tipo: ContentorType = '20_dry'): Conten
 
     // Pauta Aduaneira de Moçambique
     direitosPerc: 5, // 5% para bens de capital / rolamentos mecânicos
+    sobretaxaPerc: 0,
     icePerc: 0,
     ivaPerc: 16,
     tsaAduaneiroMzn: 1250,
@@ -190,6 +192,7 @@ export interface ContentorCalculatedItem {
 
   // 1. Parte 1 - Alfândegas / Estado
   direitosMzn: number;
+  sobretaxaMzn: number;
   iceMzn: number;
   ivaMzn: number;
   taxasPendentes: boolean;

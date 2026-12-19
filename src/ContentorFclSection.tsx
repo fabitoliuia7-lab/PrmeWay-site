@@ -89,7 +89,7 @@ export const ContentorFclSection: React.FC<ContentorFclSectionProps> = ({
     });
   };
 
-  const editarAliquota = (field: 'direitosPerc' | 'icePerc' | 'ivaPerc', value: string) => {
+  const editarAliquota = (field: 'direitosPerc' | 'sobretaxaPerc' | 'icePerc' | 'ivaPerc', value: string) => {
     atualizarContentorFields(currentContentor.id, { [field]: value, pautaEstado: 'manual' });
   };
 
@@ -466,32 +466,38 @@ export const ContentorFclSection: React.FC<ContentorFclSectionProps> = ({
           onUnavailable={() => atualizarContentorFields(currentContentor.id, { pautaEstado: 'nao_encontrada' })}
         />
 
-        <dl className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-5 py-4 border-y border-slate-200">
-          <div><dt className="text-xs text-slate-500 mb-1">Direitos aduaneiros</dt><dd className="font-heading font-semibold text-lg text-corp-blue">{exibirAliquota(currentContentor.direitosPerc)}</dd></div>
-          <div><dt className="text-xs text-slate-500 mb-1">ICE</dt><dd className="font-heading font-semibold text-lg text-corp-blue">{exibirAliquota(currentContentor.icePerc)}</dd></div>
-          <div><dt className="text-xs text-slate-500 mb-1">IVA alfandegário</dt><dd className="font-heading font-semibold text-lg text-corp-blue">{exibirAliquota(currentContentor.ivaPerc)}</dd></div>
+        <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-5 py-4 border-y border-slate-200">
+          <div><dt className="text-xs text-slate-500 mb-1">Direitos aduaneiros</dt><dd className="font-heading font-semibold text-lg text-corp-blue tabular-nums">{exibirAliquota(currentContentor.direitosPerc)}</dd></div>
+          <div><dt className="text-xs text-slate-500 mb-1">Sobretaxa</dt><dd className="font-heading font-semibold text-lg text-corp-blue tabular-nums">{exibirAliquota(currentContentor.sobretaxaPerc ?? 0)}</dd></div>
+          <div><dt className="text-xs text-slate-500 mb-1">ICE</dt><dd className="font-heading font-semibold text-lg text-corp-blue tabular-nums">{exibirAliquota(currentContentor.icePerc)}</dd></div>
+          <div><dt className="text-xs text-slate-500 mb-1">IVA alfandegário</dt><dd className="font-heading font-semibold text-lg text-corp-blue tabular-nums">{exibirAliquota(currentContentor.ivaPerc)}</dd></div>
         </dl>
 
         <details className="mt-4 group">
-          <summary className="text-xs font-medium text-corp-blue cursor-pointer py-2">Confirmar ou ajustar alíquotas e taxas de processamento</summary>
+          <summary className="text-xs font-medium text-corp-blue cursor-pointer py-2">Confirmar ou ajustar alíquotas (incl. Sobretaxa) e taxas de processamento</summary>
           <div className="pt-4 space-y-5">
-            <p className="text-[11px] text-slate-500">A edição manual mantém os seus valores. Uma alíquota em branco na base não significa 0% nem isenção.</p>
+            <p className="text-[11px] text-slate-500">A edição manual mantém os seus valores. Uma alíquota em branco na base não significa 0% nem isenção. A Sobretaxa aplica-se a produtos protegidos por decreto em Moçambique (ex.: açúcar, cimento, varão de aço, PVC).</p>
             {currentContentor.iceRegraPauta && <p className="text-xs text-amber-800">ICE na pauta: {currentContentor.iceRegraPauta}. Este simulador usa percentagens; uma percentagem equivalente tem de ser confirmada pelo despachante, pois esta regra não é convertida automaticamente.</p>}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
                 <label className="label-corp" htmlFor={`da-${currentContentor.id}`}>Direitos aduaneiros (%)</label>
                 <input id={`da-${currentContentor.id}`} type="number" min="0" max="100" step="any" value={currentContentor.direitosPerc} onChange={event => editarAliquota('direitosPerc', event.target.value)} className="input-modern" placeholder="A confirmar" />
                 {calculatedItem && <p className="text-[11px] text-slate-500 mt-1">Base: valor CIF.</p>}
               </div>
               <div>
+                <label className="label-corp" htmlFor={`sobretaxa-${currentContentor.id}`}>Sobretaxa (%)</label>
+                <input id={`sobretaxa-${currentContentor.id}`} type="number" min="0" max="100" step="any" value={currentContentor.sobretaxaPerc ?? 0} onChange={event => editarAliquota('sobretaxaPerc', event.target.value)} className="input-modern" placeholder="0" />
+                <p className="text-[11px] text-slate-500 mt-1">Base: valor CIF (quando aplicável).</p>
+              </div>
+              <div>
                 <label className="label-corp" htmlFor={`ice-${currentContentor.id}`}>ICE (%)</label>
                 <input id={`ice-${currentContentor.id}`} type="number" min="0" max="100" step="any" value={currentContentor.icePerc} onChange={event => editarAliquota('icePerc', event.target.value)} className="input-modern" placeholder="A confirmar" />
-                <p className="text-[11px] text-slate-500 mt-1">Base: CIF + direitos aduaneiros.</p>
+                <p className="text-[11px] text-slate-500 mt-1">Base: CIF + direitos + sobretaxa.</p>
               </div>
               <div>
                 <label className="label-corp" htmlFor={`iva-${currentContentor.id}`}>IVA alfandegário (%)</label>
                 <input id={`iva-${currentContentor.id}`} type="number" min="0" max="100" step="any" value={currentContentor.ivaPerc} onChange={event => editarAliquota('ivaPerc', event.target.value)} className="input-modern" placeholder="A confirmar" />
-                <p className="text-[11px] text-slate-500 mt-1">Base: CIF + direitos aduaneiros + ICE.</p>
+                <p className="text-[11px] text-slate-500 mt-1">Base: CIF + direitos + sobretaxa + ICE.</p>
               </div>
             </div>
             <div className="border-t border-slate-200 pt-4">
@@ -876,7 +882,7 @@ export const ContentorFclSection: React.FC<ContentorFclSectionProps> = ({
                   {formatoMoeda(calculatedItem.subtotalAlfandegaMzn)} MZN
                 </span>
                 <span className="text-[10px] text-slate-400">
-                  Direitos ({exibirAliquota(currentContentor.direitosPerc)}) + ICE ({exibirAliquota(currentContentor.icePerc)}) + IVA ({exibirAliquota(currentContentor.ivaPerc)}) + TSA + JUE + Kudumba
+                  Direitos ({exibirAliquota(currentContentor.direitosPerc)}){Number(currentContentor.sobretaxaPerc) > 0 ? ` + Sobretaxa (${exibirAliquota(currentContentor.sobretaxaPerc ?? 0)})` : ''} + ICE ({exibirAliquota(currentContentor.icePerc)}) + IVA ({exibirAliquota(currentContentor.ivaPerc)}) + TSA + JUE + Kudumba
                 </span>
               </div>
 

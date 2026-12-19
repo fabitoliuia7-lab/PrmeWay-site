@@ -58,6 +58,7 @@ export const CommercialProposalPdfModal: React.FC<CommercialProposalPdfModalProp
       cbmUnit: it.cbmUnit,
       weightKg: it.weightKg,
       customsDutyRate: it.customsDutyRate,
+      surtaxRate: it.surtaxRate ?? 0,
       iceRate: it.iceRate,
       vatRate: it.vatRate,
     })),
@@ -376,6 +377,7 @@ export const CommercialProposalPdfModal: React.FC<CommercialProposalPdfModalProp
                         </td>
                         <td className="py-2.5 px-2 text-center font-mono text-[10px] text-slate-600 align-top whitespace-nowrap">
                           <div>DA {item.customsDutyRate}%</div>
+                          {(item.surtaxRate ?? 0) > 0 && <div>Sobret. {item.surtaxRate}%</div>}
                           {item.iceRate > 0 && <div>ICE {item.iceRate}%</div>}
                           <div>IVA {item.vatRate}%</div>
                         </td>
@@ -403,6 +405,12 @@ export const CommercialProposalPdfModal: React.FC<CommercialProposalPdfModalProp
                       <span className="text-slate-600">Direitos Aduaneiros (DA):</span>
                       <span className="font-mono font-semibold text-slate-800">{fmtUSD(totals.totalDutyUSD)}</span>
                     </div>
+                    {totals.totalSurtaxUSD > 0 && (
+                      <div className="flex justify-between">
+                        <span className="text-slate-600">Sobretaxa de Importação:</span>
+                        <span className="font-mono font-semibold text-slate-800">{fmtUSD(totals.totalSurtaxUSD)}</span>
+                      </div>
+                    )}
                     {totals.totalIceUSD > 0 && (
                       <div className="flex justify-between">
                         <span className="text-slate-600">Imposto Consumos Específicos (ICE):</span>
@@ -460,7 +468,9 @@ export const CommercialProposalPdfModal: React.FC<CommercialProposalPdfModalProp
 
                   {proposal.includeCustomsTaxes && (
                     <div className="flex justify-between py-1 border-b border-slate-200/80">
-                      <span className="text-slate-600">Impostos Aduaneiros (DA + ICE + IVA):</span>
+                      <span className="text-slate-600">
+                        Impostos Aduaneiros ({totals.totalSurtaxUSD > 0 ? 'DA + Sobretaxa + ICE + IVA' : 'DA + ICE + IVA'}):
+                      </span>
                       <span className="font-mono font-semibold text-amber-800">{fmtUSD(totals.totalCustomsTaxesUSD)}</span>
                     </div>
                   )}

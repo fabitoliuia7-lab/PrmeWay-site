@@ -12,6 +12,7 @@ export interface ProposalDraftItem {
   cbmUnit: number;
   weightKg: number;
   customsDutyRate: number;
+  surtaxRate?: number;
   iceRate: number;
   vatRate: number;
 }
@@ -31,6 +32,7 @@ export interface ProposalTotalsResult {
   subtotalMerchandiseUSD: number;
   totalCifUSD: number;
   totalDutyUSD: number;
+  totalSurtaxUSD: number;
   totalIceUSD: number;
   totalVatUSD: number;
   totalCustomsTaxesUSD: number;
@@ -61,6 +63,7 @@ export function calculateProposalTotals(input: ProposalTotalsInput): ProposalTot
       cbmUnit: Math.max(0, Number(item.cbmUnit) || 0),
       weightKg: Math.max(0, Number(item.weightKg) || 0),
       customsDutyRate: Math.min(100, Math.max(0, Number(item.customsDutyRate) || 0)),
+      surtaxRate: Math.min(100, Math.max(0, Number(item.surtaxRate) || 0)),
       iceRate: Math.min(100, Math.max(0, Number(item.iceRate) || 0)),
       vatRate: Math.min(100, Math.max(0, Number(item.vatRate) || 0)),
       lineMerchandiseUSD: lineMerch,
@@ -74,6 +77,7 @@ export function calculateProposalTotals(input: ProposalTotalsInput): ProposalTot
   const totalCifUSD = round2(subtotalMerchandiseUSD + freightAndIns);
 
   let totalDutyUSD = 0;
+  let totalSurtaxUSD = 0;
   let totalIceUSD = 0;
   let totalVatUSD = 0;
   let totalCbm = 0;
@@ -90,10 +94,12 @@ export function calculateProposalTotals(input: ProposalTotalsInput): ProposalTot
     const lineCif = item.lineMerchandiseUSD + allocatedFreightIns;
 
     const lineDuty = round2(lineCif * (item.customsDutyRate / 100));
-    const lineIce = round2((lineCif + lineDuty) * (item.iceRate / 100));
-    const lineVat = round2((lineCif + lineDuty + lineIce) * (item.vatRate / 100));
+    const lineSurtax = round2(lineCif * (item.surtaxRate / 100));
+    const lineIce = round2((lineCif + lineDuty + lineSurtax) * (item.iceRate / 100));
+    const lineVat = round2((lineCif + lineDuty + lineSurtax + lineIce) * (item.vatRate / 100));
 
     totalDutyUSD += lineDuty;
+    totalSurtaxUSD += lineSurtax;
     totalIceUSD += lineIce;
     totalVatUSD += lineVat;
     totalCbm += item.cbmUnit * item.quantity;
@@ -111,19 +117,22 @@ export function calculateProposalTotals(input: ProposalTotalsInput): ProposalTot
       cbmUnit: item.cbmUnit,
       weightKg: item.weightKg,
       customsDutyRate: item.customsDutyRate,
+      surtaxRate: item.surtaxRate,
       iceRate: item.iceRate,
       vatRate: item.vatRate,
       lineMerchandiseUSD: item.lineMerchandiseUSD,
       lineDutyUSD: lineDuty,
+      lineSurtaxUSD: lineSurtax,
       lineIceUSD: lineIce,
       lineVatUSD: lineVat,
     };
   });
 
   totalDutyUSD = round2(totalDutyUSD);
+  totalSurtaxUSD = round2(totalSurtaxUSD);
   totalIceUSD = round2(totalIceUSD);
   totalVatUSD = round2(totalVatUSD);
-  const totalCustomsTaxesUSD = round2(totalDutyUSD + totalIceUSD + totalVatUSD);
+  const totalCustomsTaxesUSD = round2(totalDutyUSD + totalSurtaxUSD + totalIceUSD + totalVatUSD);
 
   const grandTotalUSD = round2(
     totalCifUSD +
@@ -138,6 +147,7 @@ export function calculateProposalTotals(input: ProposalTotalsInput): ProposalTot
     subtotalMerchandiseUSD,
     totalCifUSD,
     totalDutyUSD,
+    totalSurtaxUSD,
     totalIceUSD,
     totalVatUSD,
     totalCustomsTaxesUSD,

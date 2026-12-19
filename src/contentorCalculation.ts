@@ -28,17 +28,20 @@ export function calculateContentores(
     const direitosPerc = rateOrZero(c.direitosPerc);
     const direitosMzn = cifMznTotal * (direitosPerc / 100);
 
+    const sobretaxaPerc = rateOrZero(c.sobretaxaPerc ?? 0);
+    const sobretaxaMzn = cifMznTotal * (sobretaxaPerc / 100);
+
     const icePerc = rateOrZero(c.icePerc);
-    const iceMzn = (cifMznTotal + direitosMzn) * (icePerc / 100);
+    const iceMzn = (cifMznTotal + direitosMzn + sobretaxaMzn) * (icePerc / 100);
 
     const ivaPerc = rateOrZero(c.ivaPerc);
-    const ivaMzn = (cifMznTotal + direitosMzn + iceMzn) * (ivaPerc / 100);
+    const ivaMzn = (cifMznTotal + direitosMzn + sobretaxaMzn + iceMzn) * (ivaPerc / 100);
 
     const tsaMzn = (Number(c.tsaAduaneiroMzn) || 0) * qty;
     const mcnetMzn = (Number(c.mcnetMzn) || 0) * qty;
     const kudumbaMzn = (Number(c.kudumbaMzn) || 0) * qty;
 
-    const subtotalAlfandegaMzn = direitosMzn + iceMzn + ivaMzn + tsaMzn + mcnetMzn + kudumbaMzn;
+    const subtotalAlfandegaMzn = direitosMzn + sobretaxaMzn + iceMzn + ivaMzn + tsaMzn + mcnetMzn + kudumbaMzn;
     const subtotalAlfandegaUsd = subtotalAlfandegaMzn / cambio;
 
     // 2. Porto & Terminal (DP World / Cornelder)
@@ -102,6 +105,7 @@ export function calculateContentores(
       cifUsdTotal,
       cifMznTotal,
       direitosMzn,
+      sobretaxaMzn,
       iceMzn,
       ivaMzn,
       taxasPendentes,
@@ -148,6 +152,7 @@ export function calculateContentores(
   let totalCifMzn = 0;
 
   let totalDireitosMzn = 0;
+  let totalSobretaxaMzn = 0;
   let totalIceMzn = 0;
   let totalIvaMzn = 0;
   let totalTsaMzn = 0;
@@ -184,6 +189,7 @@ export function calculateContentores(
     totalCifMzn += c.cifMznTotal;
 
     totalDireitosMzn += c.direitosMzn;
+    totalSobretaxaMzn += c.sobretaxaMzn;
     totalIceMzn += c.iceMzn;
     totalIvaMzn += c.ivaMzn;
     totalTsaMzn += c.tsaMzn;
@@ -223,6 +229,7 @@ export function calculateContentores(
     totalCifUsd,
     totalCifMzn,
     totalDireitosMzn,
+    totalSobretaxaMzn,
     totalIceMzn,
     totalIvaMzn,
     totalTsaMzn,

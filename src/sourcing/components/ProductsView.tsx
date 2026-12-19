@@ -95,6 +95,27 @@ const compressImageFile = (file: File): Promise<string> => {
   });
 };
 
+// Helper to flag HS headings frequently subject to Mozambique import surtax (Sobretaxa)
+const getMozambiqueSurtaxNotice = (hsCode?: string): string | null => {
+  const digits = (hsCode || '').replace(/\D/g, '');
+  if (digits.startsWith('1701')) {
+    return 'Atenção: Açúcar (SH 1701) está sujeito a sobretaxa variável de protecção da indústria nacional em Moçambique — confirme a taxa vigente na AT.';
+  }
+  if (digits.startsWith('2523')) {
+    return 'Atenção: Cimento (SH 2523) pode estar sujeito a sobretaxa e/ou quota de importação em Moçambique — confirme a taxa vigente no despacho.';
+  }
+  if (digits.startsWith('7213') || digits.startsWith('7214') || digits.startsWith('7210')) {
+    return 'Atenção: Produtos de ferro/aço e chapas galvanizadas (SH 7210/7213/7214) podem ter sobretaxa de protecção — confirme no Boletim da República / JUE.';
+  }
+  if (digits.startsWith('3917')) {
+    return 'Atenção: Tubos e acessórios de PVC/plástico (SH 3917) podem incorrer em sobretaxa — confirme a taxa aplicável no despacho.';
+  }
+  if (digits.startsWith('1101') || digits.startsWith('0207')) {
+    return 'Atenção: Esta posição pautal pode estar sujeita a sobretaxa ou licença restritiva em Moçambique — confirme antes de fechar a proposta.';
+  }
+  return null;
+};
+
 interface ProductsViewProps {
   products: ProductItem[];
   suppliers: Supplier[];
@@ -145,6 +166,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     weightKg: 0,
     hsCode: '',
     customsDutyRate: undefined,
+    surtaxRate: 0,
     vatRate: 16,
     iceRate: 0,
     keywords: [],
@@ -252,6 +274,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       weightKg: 0,
       hsCode: '',
       customsDutyRate: undefined,
+      surtaxRate: 0,
       vatRate: 16,
       iceRate: 0,
       keywords: [],
@@ -285,6 +308,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     setProductForm({
       ...prod,
       customsDutyRate: prod.customsDutyRate,
+      surtaxRate: prod.surtaxRate ?? 0,
       vatRate: prod.vatRate ?? 16,
       iceRate: prod.iceRate ?? 0,
       images: cleanImages,
@@ -318,8 +342,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       vatRate: res.ivaPerc,
       iceRate: res.icePerc,
     }));
+    const surtaxNotice = getMozambiqueSurtaxNotice(detectedHs || res.codigo);
     setPautaFeedback(
-      `${res.encontrado ? 'Pauta MZ' : 'Estimativa Pauta'} (${res.codigo}): DA ${res.direitosPerc}% · IVA ${res.ivaPerc}%${res.icePerc > 0 ? ` · ICE ${res.icePerc}%` : ''} — ${res.descricao}`
+      `${res.encontrado ? 'Pauta MZ' : 'Estimativa Pauta'} (${res.codigo}): DA ${res.direitosPerc}% · IVA ${res.ivaPerc}%${res.icePerc > 0 ? ` · ICE ${res.icePerc}%` : ''} — ${res.descricao}${surtaxNotice ? ` | ${surtaxNotice}` : ''}`
     );
   };
 
@@ -353,15 +378,18 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   };
 
   const handleApplyAiHsCandidate = (cand: HsAiCandidate) => {
+    const aiSurtax = cand.surtaxRate ?? 0;
     setProductForm(prev => ({
       ...prev,
       hsCode: cand.hsCode,
       customsDutyRate: cand.customsDutyRate,
+      surtaxRate: aiSurtax,
       vatRate: cand.vatRate,
       iceRate: cand.iceRate,
     }));
+    const surtaxNotice = getMozambiqueSurtaxNotice(cand.hsCode);
     setPautaFeedback(
-      `${cand.verifiedInAtPauta ? 'Pauta AT Oficial' : 'Classificação IA'} (${cand.hsCode}): DA ${cand.customsDutyRate}% · IVA ${cand.vatRate}%${cand.iceRate > 0 ? ` · ICE ${cand.iceRate}%` : ''} — ${cand.officialDescription}`
+      `${cand.verifiedInAtPauta ? 'Pauta AT Oficial' : 'Classificação IA'} (${cand.hsCode}): DA ${cand.customsDutyRate}%${aiSurtax > 0 ? ` · Sobretaxa ${aiSurtax}%` : ''} · IVA ${cand.vatRate}%${cand.iceRate > 0 ? ` · ICE ${cand.iceRate}%` : ''} — ${cand.officialDescription}${surtaxNotice ? ` | ${surtaxNotice}` : ''}`
     );
     toastSuccess(`Código HS ${cand.hsCode} e taxas aplicados ao produto.`);
   };
@@ -478,6 +506,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         productForm.customsDutyRate !== undefined && !isNaN(Number(productForm.customsDutyRate))
           ? Math.min(100, Math.max(0, Number(productForm.customsDutyRate)))
           : undefined,
+      surtaxRate:
+        productForm.surtaxRate !== undefined && !isNaN(Number(productForm.surtaxRate)) && Number(productForm.surtaxRate) > 0
+          ? Math.min(100, Math.max(0, Number(productForm.surtaxRate)))
+          : 0,
       vatRate:
         productForm.vatRate !== undefined && !isNaN(Number(productForm.vatRate))
           ? Math.min(100, Math.max(0, Number(productForm.vatRate)))
@@ -806,6 +838,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   'Categoria',
                   'Código HS',
                   'Direitos Aduan. (%)',
+                  'Sobretaxa (%)',
                   'IVA (%)',
                   'ICE (%)',
                   'Preço Indicativo',
@@ -826,6 +859,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     prod.category,
                     prod.hsCode,
                     prod.customsDutyRate ?? '',
+                    prod.surtaxRate ?? 0,
                     prod.vatRate ?? 16,
                     prod.iceRate ?? 0,
                     prod.indicativePrice ?? '',
@@ -1042,17 +1076,19 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         <span className="truncate">Fornecedor: <strong>{linkedSupplier?.companyName || 'Por definir'}</strong></span>
                       </div>
 
-                      {(product.customsDutyRate !== undefined || product.vatRate !== undefined) && (() => {
+                      {(product.customsDutyRate !== undefined || product.vatRate !== undefined || (product.surtaxRate ?? 0) > 0) && (() => {
                         const da = product.customsDutyRate ?? 0;
+                        const surtax = product.surtaxRate ?? 0;
                         const ice = product.iceRate ?? 0;
                         const iva = product.vatRate ?? 16;
-                        const effRate = ((1 + da / 100) * (1 + ice / 100) * (1 + iva / 100) - 1) * 100;
+                        const effRate = ((1 + (da + surtax) / 100) * (1 + ice / 100) * (1 + iva / 100) - 1) * 100;
                         return (
                           <div className="text-[10px] text-slate-600 border-t border-slate-200/60 pt-1.5 flex items-center justify-between gap-2">
                             <span className="flex items-center gap-1 font-medium truncate">
                               <Landmark size={11} className="text-corp-orange shrink-0" />
-                              <span>
+                              <span className="truncate">
                                 DA <strong className="font-mono text-slate-800">{da}%</strong>
+                                {surtax > 0 && <> · Sobret. <strong className="font-mono text-slate-800">{surtax}%</strong></>}
                                 {ice > 0 && <> · ICE <strong className="font-mono text-slate-800">{ice}%</strong></>}
                                 {' '}· IVA <strong className="font-mono text-slate-800">{iva}%</strong>
                               </span>
@@ -1094,6 +1130,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         <span>Categoria: {product.category}</span>
                         <span>HS: <strong className="font-mono text-slate-700">{product.hsCode || 'N/D'}</strong></span>
                         <span>Direitos Aduan.: <strong className="font-mono text-slate-700">{product.customsDutyRate !== undefined ? `${product.customsDutyRate}%` : 'N/D'}</strong></span>
+                        {product.surtaxRate !== undefined && product.surtaxRate > 0 && (
+                          <span>Sobretaxa: <strong className="font-mono text-slate-700">{product.surtaxRate}%</strong></span>
+                        )}
                         <span>IVA: <strong className="font-mono text-slate-700">{product.vatRate !== undefined ? `${product.vatRate}%` : '16% (Padrão)'}</strong></span>
                         {product.iceRate !== undefined && product.iceRate > 0 && (
                           <span>ICE: <strong className="font-mono text-slate-700">{product.iceRate}%</strong></span>
@@ -1254,8 +1293,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                           vatRate: item.ivaPerc,
                           iceRate: item.icePerc,
                         }));
+                        const surtaxNotice = getMozambiqueSurtaxNotice(item.codigoFormatado);
                         setPautaFeedback(
-                          `Pauta ${item.fonte === 'at_oficial' ? 'AT Oficial' : 'MZ'} (${item.codigoFormatado}): DA ${item.direitosPerc}% · IVA ${item.ivaPerc}%${item.icePerc > 0 ? ` · ICE ${item.icePerc}%` : ''} — ${item.descricao}`
+                          `Pauta ${item.fonte === 'at_oficial' ? 'AT Oficial' : 'MZ'} (${item.codigoFormatado}): DA ${item.direitosPerc}% · IVA ${item.ivaPerc}%${item.icePerc > 0 ? ` · ICE ${item.icePerc}%` : ''} — ${item.descricao}${surtaxNotice ? ` | ${surtaxNotice}` : ''}`
                         );
                         toastSuccess(`Taxas aplicadas da Pauta (${item.codigoFormatado}): DA ${item.direitosPerc}% · IVA ${item.ivaPerc}%`);
                       }}
@@ -1462,6 +1502,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                             <div className="text-right font-mono tabular-nums text-[11px] text-slate-600">
                               <div>
                                 DA <strong className="text-[#16263c]">{cand.customsDutyRate}%</strong>
+                                {(cand.surtaxRate ?? 0) > 0 && <> · Sobret. <strong className="text-[#16263c]">{cand.surtaxRate}%</strong></>}
                                 {cand.iceRate > 0 && <> · ICE <strong className="text-[#16263c]">{cand.iceRate}%</strong></>}
                                 {' '}· IVA <strong className="text-[#16263c]">{cand.vatRate}%</strong>
                               </div>
@@ -1501,12 +1542,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   </div>
                 )}
 
-                {/* Aligned 3-Column Tax Rate Matrix */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+                {/* Aligned 4-Column Tax Rate Matrix (DA, Sobretaxa, ICE, IVA) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-slate-200">
                   {/* Direitos Aduaneiros (%) */}
-                  <div className="p-4 sm:p-5 flex flex-col justify-between gap-2.5">
+                  <div className="p-4 flex flex-col justify-between gap-2.5 sm:border-r lg:border-r-0 sm:border-b lg:border-b-0 border-slate-200">
                     <div className="flex items-baseline justify-between gap-2">
-                      <label className="text-xs font-semibold text-slate-700">
+                      <label className="text-xs font-semibold text-slate-700 whitespace-nowrap">
                         Direitos Aduaneiros
                       </label>
                       <span className="text-[11px] font-mono text-slate-400">DA</span>
@@ -1557,13 +1598,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     </div>
                   </div>
 
-                  {/* IVA (%) */}
-                  <div className="p-4 sm:p-5 flex flex-col justify-between gap-2.5">
+                  {/* Sobretaxa (%) opcional */}
+                  <div className="p-4 flex flex-col justify-between gap-2.5 sm:border-b lg:border-b-0 border-slate-200">
                     <div className="flex items-baseline justify-between gap-2">
-                      <label className="text-xs font-semibold text-slate-700">
-                        IVA
+                      <label
+                        className="text-xs font-semibold text-slate-700 whitespace-nowrap"
+                        title="Sobretaxa de importação em Moçambique (ex.: açúcar, cimento, varão de aço, tubos PVC). Incide sobre o CIF e integra a base de cálculo do IVA."
+                      >
+                        Sobretaxa
                       </label>
-                      <span className="text-[11px] text-slate-400">Taxa MZ</span>
+                      <span className="text-[11px] text-slate-400">Opcional</span>
                     </div>
 
                     <div className="relative">
@@ -1572,17 +1616,17 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         step="0.1"
                         min="0"
                         max="100"
-                        value={productForm.vatRate ?? ''}
+                        value={productForm.surtaxRate ?? ''}
                         onChange={e =>
                           setProductForm({
                             ...productForm,
-                            vatRate:
+                            surtaxRate:
                               e.target.value === ''
-                                ? undefined
+                                ? 0
                                 : Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)),
                           })
                         }
-                        placeholder="16.0"
+                        placeholder="0.0"
                         className="w-full h-10 pl-3 pr-8 rounded-lg border border-slate-200 text-sm font-mono tabular-nums font-semibold text-[#16263c] bg-white focus:outline-none focus:border-[#16263c] focus:ring-2 focus:ring-[#16263c]/10 transition-all"
                       />
                       <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-mono font-semibold text-slate-400 pointer-events-none">
@@ -1590,17 +1634,19 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-0.5 p-0.5 bg-slate-100 rounded-lg">
+                    <div className="grid grid-cols-4 gap-0.5 p-0.5 bg-slate-100 rounded-lg">
                       {[
-                        { val: 16, label: '16% Padrão' },
-                        { val: 0, label: '0% Isento' },
+                        { val: 0, label: '0%' },
+                        { val: 10, label: '10%' },
+                        { val: 15, label: '15%' },
+                        { val: 20, label: '20%' },
                       ].map(preset => {
-                        const active = productForm.vatRate === preset.val;
+                        const active = (productForm.surtaxRate ?? 0) === preset.val;
                         return (
                           <button
                             key={preset.val}
                             type="button"
-                            onClick={() => setProductForm({ ...productForm, vatRate: preset.val })}
+                            onClick={() => setProductForm({ ...productForm, surtaxRate: preset.val })}
                             className={`py-1 rounded-md text-[11px] font-mono tabular-nums transition-all cursor-pointer whitespace-nowrap ${
                               active
                                 ? 'bg-white text-[#16263c] font-bold shadow-2xs'
@@ -1615,10 +1661,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   </div>
 
                   {/* ICE (%) opcional */}
-                  <div className="p-4 sm:p-5 flex flex-col justify-between gap-2.5">
+                  <div className="p-4 flex flex-col justify-between gap-2.5 sm:border-r lg:border-r-0 border-slate-200">
                     <div className="flex items-baseline justify-between gap-2">
                       <label
-                        className="text-xs font-semibold text-slate-700"
+                        className="text-xs font-semibold text-slate-700 whitespace-nowrap"
                         title="Imposto sobre Consumos Específicos (aplicável apenas a bens especiais como bebidas, tabaco ou certos veículos)"
                       >
                         ICE
@@ -1674,14 +1720,72 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       })}
                     </div>
                   </div>
+
+                  {/* IVA (%) */}
+                  <div className="p-4 flex flex-col justify-between gap-2.5">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <label className="text-xs font-semibold text-slate-700 whitespace-nowrap">
+                        IVA
+                      </label>
+                      <span className="text-[11px] text-slate-400">Taxa MZ</span>
+                    </div>
+
+                    <div className="relative">
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        max="100"
+                        value={productForm.vatRate ?? ''}
+                        onChange={e =>
+                          setProductForm({
+                            ...productForm,
+                            vatRate:
+                              e.target.value === ''
+                                ? undefined
+                                : Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)),
+                          })
+                        }
+                        placeholder="16.0"
+                        className="w-full h-10 pl-3 pr-8 rounded-lg border border-slate-200 text-sm font-mono tabular-nums font-semibold text-[#16263c] bg-white focus:outline-none focus:border-[#16263c] focus:ring-2 focus:ring-[#16263c]/10 transition-all"
+                      />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-mono font-semibold text-slate-400 pointer-events-none">
+                        %
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-0.5 p-0.5 bg-slate-100 rounded-lg">
+                      {[
+                        { val: 16, label: '16% Padrão' },
+                        { val: 0, label: '0% Isento' },
+                      ].map(preset => {
+                        const active = productForm.vatRate === preset.val;
+                        return (
+                          <button
+                            key={preset.val}
+                            type="button"
+                            onClick={() => setProductForm({ ...productForm, vatRate: preset.val })}
+                            className={`py-1 rounded-md text-[11px] font-mono tabular-nums transition-all cursor-pointer whitespace-nowrap ${
+                              active
+                                ? 'bg-white text-[#16263c] font-bold shadow-2xs'
+                                : 'text-slate-500 hover:text-slate-800 font-medium'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
 
                 {/* Executive Cascade Summary Footer */}
                 {(() => {
                   const da = Number(productForm.customsDutyRate) || 0;
+                  const surtax = Number(productForm.surtaxRate) || 0;
                   const iva = productForm.vatRate !== undefined ? Number(productForm.vatRate) || 0 : 0;
                   const ice = Number(productForm.iceRate) || 0;
-                  const effectiveRate = ((1 + da / 100) * (1 + ice / 100) * (1 + iva / 100) - 1) * 100;
+                  const effectiveRate = ((1 + (da + surtax) / 100) * (1 + ice / 100) * (1 + iva / 100) - 1) * 100;
                   const unitPrice = Number(productForm.indicativePrice) || 0;
                   const estUnitTax = unitPrice * (effectiveRate / 100);
                   return (
@@ -1690,6 +1794,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         <span className="font-medium text-slate-700">Incidência em cascata</span>
                         <span aria-hidden="true">·</span>
                         <span className="font-mono tabular-nums">DA {da}%</span>
+                        {surtax > 0 && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-mono tabular-nums text-[#b94f22] font-semibold">Sobretaxa {surtax}%</span>
+                          </>
+                        )}
                         {ice > 0 && (
                           <>
                             <span aria-hidden="true">·</span>

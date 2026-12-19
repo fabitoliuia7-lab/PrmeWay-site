@@ -14,6 +14,7 @@ export interface HsAiCandidate {
   officialDescription: string;
   categoryOrSubchapter: string;
   customsDutyRate: number;
+  surtaxRate?: number;
   iceRate: number;
   vatRate: number;
   confidence: 'alta' | 'media' | 'baixa';

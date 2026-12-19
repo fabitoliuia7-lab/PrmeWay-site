@@ -54,6 +54,7 @@ export interface ProductItem {
   weightKg: number;
   hsCode: string;
   customsDutyRate?: number; // Direitos Aduaneiros (%)
+  surtaxRate?: number; // Sobretaxa de Importação (%)
   vatRate?: number; // IVA (%)
   iceRate?: number; // ICE - Imposto sobre Consumos Específicos (%)
   keywords: string[];
@@ -234,10 +235,12 @@ export interface CommercialProposalItem {
   cbmUnit: number;
   weightKg: number;
   customsDutyRate: number;
+  surtaxRate?: number;
   iceRate: number;
   vatRate: number;
   lineMerchandiseUSD: number;
   lineDutyUSD: number;
+  lineSurtaxUSD?: number;
   lineIceUSD: number;
   lineVatUSD: number;
 }

@@ -47,14 +47,17 @@ export const CommercialProposalModal: React.FC<CommercialProposalModalProps> = (
   const hasProductTaxRates =
     product?.customsDutyRate !== undefined ||
     product?.vatRate !== undefined ||
+    (product?.surtaxRate !== undefined && product.surtaxRate > 0) ||
     (product?.iceRate !== undefined && product.iceRate > 0);
   const dutyRatePerc = product?.customsDutyRate ?? 0;
+  const surtaxRatePerc = product?.surtaxRate ?? 0;
   const iceRatePerc = product?.iceRate ?? 0;
   const vatRatePerc = product?.vatRate ?? 16;
   const estimatedDutyUSD = hasProductTaxRates ? estimatedCifUSD * (dutyRatePerc / 100) : 0;
-  const estimatedIceUSD = hasProductTaxRates ? (estimatedCifUSD + estimatedDutyUSD) * (iceRatePerc / 100) : 0;
-  const estimatedVatUSD = hasProductTaxRates ? (estimatedCifUSD + estimatedDutyUSD + estimatedIceUSD) * (vatRatePerc / 100) : 0;
-  const totalCustomsTaxUSD = estimatedDutyUSD + estimatedIceUSD + estimatedVatUSD;
+  const estimatedSurtaxUSD = hasProductTaxRates ? estimatedCifUSD * (surtaxRatePerc / 100) : 0;
+  const estimatedIceUSD = hasProductTaxRates ? (estimatedCifUSD + estimatedDutyUSD + estimatedSurtaxUSD) * (iceRatePerc / 100) : 0;
+  const estimatedVatUSD = hasProductTaxRates ? (estimatedCifUSD + estimatedDutyUSD + estimatedSurtaxUSD + estimatedIceUSD) * (vatRatePerc / 100) : 0;
+  const totalCustomsTaxUSD = estimatedDutyUSD + estimatedSurtaxUSD + estimatedIceUSD + estimatedVatUSD;
   const totalWithCustomsUSD = estimatedCifUSD + totalCustomsTaxUSD;
   const totalWithCustomsMZN = totalWithCustomsUSD * exchangeRate;
 
@@ -287,6 +290,14 @@ export const CommercialProposalModal: React.FC<CommercialProposalModalProps> = (
                         USD ${estimatedDutyUSD.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                       </span>
                     </div>
+                    {surtaxRatePerc > 0 && (
+                      <div className="flex justify-between text-[11px]">
+                        <span className="text-slate-600">Sobretaxa ({surtaxRatePerc}%):</span>
+                        <span className="font-mono font-semibold text-slate-800">
+                          USD ${estimatedSurtaxUSD.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                    )}
                     {iceRatePerc > 0 && (
                       <div className="flex justify-between text-[11px]">
                         <span className="text-slate-600">ICE ({iceRatePerc}%):</span>
@@ -296,7 +307,7 @@ export const CommercialProposalModal: React.FC<CommercialProposalModalProps> = (
                       </div>
                     )}
                     <div className="flex justify-between text-[11px]">
-                      <span className="text-slate-600">IVA ({vatRatePerc}% s/ CIF+DA{iceRatePerc > 0 ? '+ICE' : ''}):</span>
+                      <span className="text-slate-600">IVA ({vatRatePerc}% s/ CIF+DA{surtaxRatePerc > 0 ? '+Sobret.' : ''}{iceRatePerc > 0 ? '+ICE' : ''}):</span>
                       <span className="font-mono font-semibold text-slate-800">
                         USD ${estimatedVatUSD.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                       </span>

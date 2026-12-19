@@ -115,6 +115,14 @@ export const ContentorProformaPrint: React.FC<ContentorProformaPrintProps> = ({
                 <td className="py-3 px-6 text-right font-medium">{formatoMoeda(c.direitosMzn)} MZN</td>
                 <td className="py-3 px-6 text-right font-medium">${formatoMoeda(c.direitosMzn / cambio)} USD</td>
               </tr>
+              {c.sobretaxaMzn > 0 && (
+                <tr className="border-b border-[#f1f5f9]">
+                  <td className="py-3 px-6">04b. Sobretaxa de Importação</td>
+                  <td className="py-3 px-6 text-center text-xs">{c.item.sobretaxaPerc}% do CIF</td>
+                  <td className="py-3 px-6 text-right font-medium">{formatoMoeda(c.sobretaxaMzn)} MZN</td>
+                  <td className="py-3 px-6 text-right font-medium">${formatoMoeda(c.sobretaxaMzn / cambio)} USD</td>
+                </tr>
+              )}
               {c.iceMzn > 0 && (
                 <tr className="border-b border-[#f1f5f9]">
                   <td className="py-3 px-6">05. ICE - Imposto sobre Consumos Específicos</td>
@@ -125,7 +133,9 @@ export const ContentorProformaPrint: React.FC<ContentorProformaPrintProps> = ({
               )}
               <tr className="border-b border-[#f1f5f9]">
                 <td className="py-3 px-6">06. IVA Alfandegário</td>
-                <td className="py-3 px-6 text-center text-xs">{c.item.ivaPerc}% s/ (CIF + DA + ICE)</td>
+                <td className="py-3 px-6 text-center text-xs">
+                  {c.item.ivaPerc}% s/ (CIF + DA{c.sobretaxaMzn > 0 ? ' + Sobretaxa' : ''}{c.iceMzn > 0 ? ' + ICE' : ''})
+                </td>
                 <td className="py-3 px-6 text-right font-medium">{formatoMoeda(c.ivaMzn)} MZN</td>
                 <td className="py-3 px-6 text-right font-medium">${formatoMoeda(c.ivaMzn / cambio)} USD</td>
               </tr>

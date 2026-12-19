@@ -71,6 +71,7 @@ const createEmptyItem = (): ProposalDraftItem => ({
   cbmUnit: 0.05,
   weightKg: 1,
   customsDutyRate: 20,
+  surtaxRate: 0,
   iceRate: 0,
   vatRate: 16,
 });
@@ -217,6 +218,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
             cbmUnit: it.cbmUnit,
             weightKg: it.weightKg,
             customsDutyRate: it.customsDutyRate,
+            surtaxRate: it.surtaxRate ?? 0,
             iceRate: it.iceRate,
             vatRate: it.vatRate,
           }))
@@ -434,6 +436,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
       cbmUnit: product.dimensions?.cbmUnit || 0.05,
       weightKg: product.weightKg || 1,
       customsDutyRate: product.customsDutyRate ?? 20,
+      surtaxRate: product.surtaxRate ?? 0,
       iceRate: product.iceRate ?? 0,
       vatRate: product.vatRate ?? 16,
     };
@@ -1106,7 +1109,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
                       2. Produtos da Proposta ({form.items.length})
                     </div>
                     <p className="text-[11px] text-slate-500">
-                      Puxe produtos do catálogo Sourcing (com HS Code e taxas DA/ICE/IVA preenchidas) ou adicione itens personalizados.
+                      Puxe produtos do catálogo Sourcing (com HS Code e taxas DA/Sobretaxa/ICE/IVA preenchidas) ou adicione itens personalizados.
                     </p>
                   </div>
 
@@ -1146,7 +1149,10 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
                   {form.items.map((item, idx) => {
                     const calcItem = liveTotals.items[idx];
                     const lineTaxes =
-                      (calcItem?.lineDutyUSD || 0) + (calcItem?.lineIceUSD || 0) + (calcItem?.lineVatUSD || 0);
+                      (calcItem?.lineDutyUSD || 0) +
+                      (calcItem?.lineSurtaxUSD || 0) +
+                      (calcItem?.lineIceUSD || 0) +
+                      (calcItem?.lineVatUSD || 0);
                     return (
                       <div
                         key={item.id}
@@ -1274,6 +1280,19 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
                           </div>
 
                           <div className="sm:col-span-1">
+                            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5" title="Sobretaxa de Importação (%)">Sobret. %</label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              step="0.5"
+                              value={item.surtaxRate ?? 0}
+                              onChange={e => handleUpdateItem(item.id, 'surtaxRate', Number(e.target.value) || 0)}
+                              className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono"
+                            />
+                          </div>
+
+                          <div className="sm:col-span-1">
                             <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">ICE %</label>
                             <input
                               type="number"
@@ -1299,7 +1318,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
                             />
                           </div>
 
-                          <div className="sm:col-span-2">
+                          <div className="sm:col-span-1">
                             <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">CBM/un</label>
                             <input
                               type="number"
@@ -1486,7 +1505,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
                     />
                     <span className="text-xs text-slate-700">
                       <strong className="text-[#16263c] block">
-                        Incluir Impostos Aduaneiros (DA + ICE + IVA) no Total da Proposta
+                        Incluir Impostos Aduaneiros (DA + Sobretaxa + ICE + IVA) no Total da Proposta
                       </strong>
                       Quando desmarcado, os impostos continuam detalhados no PDF apenas como estimativa informativa.
                     </span>
@@ -1539,6 +1558,12 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
                         <span className="text-slate-300">Direitos Aduaneiros (DA):</span>
                         <span className="font-mono">{fmtUSD(liveTotals.totalDutyUSD)}</span>
                       </div>
+                      {liveTotals.totalSurtaxUSD > 0 && (
+                        <div className="flex justify-between">
+                          <span className="text-slate-300">Sobretaxa:</span>
+                          <span className="font-mono">{fmtUSD(liveTotals.totalSurtaxUSD)}</span>
+                        </div>
+                      )}
                       {liveTotals.totalIceUSD > 0 && (
                         <div className="flex justify-between">
                           <span className="text-slate-300">ICE:</span>

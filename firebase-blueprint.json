@@ -150,6 +150,7 @@
         "weightKg": { "type": "number" },
         "hsCode": { "type": "string", "maxLength": 32 },
         "customsDutyRate": { "type": "number", "description": "Customs duty percentage (Direitos Aduaneiros %) from 0 to 100." },
+        "surtaxRate": { "type": "number", "description": "Import surtax percentage (Sobretaxa %) from 0 to 100 when applicable under Mozambique customs decrees." },
         "vatRate": { "type": "number", "description": "Value-added tax percentage (IVA %) from 0 to 100." },
         "iceRate": { "type": "number", "description": "Excise tax percentage (ICE %) from 0 to 100." },
         "keywords": { "type": "array" },

@@ -206,7 +206,7 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'namePt', 'category', 'status', 'createdAt']) &&
              data.keys().hasOnly([
                'id', 'namePt', 'nameEn', 'nameCn', 'category', 'description', 'material',
-               'dimensions', 'weightKg', 'hsCode', 'customsDutyRate', 'vatRate', 'iceRate',
+               'dimensions', 'weightKg', 'hsCode', 'customsDutyRate', 'surtaxRate', 'vatRate', 'iceRate',
                'keywords', 'images', 'status', 'createdAt',
                'indicativePrice', 'currency', 'priceUnit', 'moq', 'defaultSupplierId'
              ]) &&
@@ -228,6 +228,7 @@ service cloud.firestore {
              (!data.keys().hasAny(['weightKg']) || (data.weightKg is number && data.weightKg >= 0)) &&
              (!data.keys().hasAny(['hsCode']) || (data.hsCode is string && data.hsCode.size() <= 32)) &&
              (!data.keys().hasAny(['customsDutyRate']) || (data.customsDutyRate is number && data.customsDutyRate >= 0 && data.customsDutyRate <= 100)) &&
+             (!data.keys().hasAny(['surtaxRate']) || (data.surtaxRate is number && data.surtaxRate >= 0 && data.surtaxRate <= 100)) &&
              (!data.keys().hasAny(['vatRate']) || (data.vatRate is number && data.vatRate >= 0 && data.vatRate <= 100)) &&
              (!data.keys().hasAny(['iceRate']) || (data.iceRate is number && data.iceRate >= 0 && data.iceRate <= 100)) &&
              (!data.keys().hasAny(['keywords']) || (
