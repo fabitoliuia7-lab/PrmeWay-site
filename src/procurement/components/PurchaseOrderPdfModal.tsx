@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Copy,
   Download,
@@ -9,7 +9,6 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { toJpeg } from 'html-to-image';
 import { jsPDF } from 'jspdf';
 import { logoBase64 } from '../../logoBase64';
 import { useUiFeedback } from '../../components/UiFeedbackContext';
@@ -50,7 +49,6 @@ export const PurchaseOrderPdfModal: React.FC<PurchaseOrderPdfModalProps> = ({
   suppliers = [],
   contacts = [],
 }) => {
-  const sheetRef = useRef<HTMLDivElement>(null);
   const { toastSuccess, toastError } = useUiFeedback();
   const [downloading, setDownloading] = useState(false);
   const [showEditor, setShowEditor] = useState(true);
@@ -224,30 +222,512 @@ export const PurchaseOrderPdfModal: React.FC<PurchaseOrderPdfModalProps> = ({
     setItems((prev) => (prev.length > 1 ? prev.filter((it) => it.id !== id) : prev));
   };
 
+  const renderNonLatinLineToPng = (text: string, fontSizePt: number, colorHex: string) => {
+    const scale = 4;
+    const fontPx = Math.round(fontSizePt * 1.333 * scale);
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    const fontStack = '"PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Heiti SC", sans-serif';
+    ctx.font = `500 ${fontPx}px ${fontStack}`;
+    const metrics = ctx.measureText(text);
+    const pad = 4 * scale;
+    canvas.width = Math.max(10, Math.ceil(metrics.width + pad * 2));
+    canvas.height = Math.max(10, Math.ceil(fontPx * 1.45));
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.font = `500 ${fontPx}px ${fontStack}`;
+    ctx.fillStyle = colorHex;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, pad, canvas.height / 2);
+    const widthMm = (canvas.width / scale) * 0.264583;
+    const heightMm = (canvas.height / scale) * 0.264583;
+    return { dataUrl: canvas.toDataURL('image/png'), widthMm, heightMm };
+  };
+
+  const hasNonLatin = (value: string) => /[^\u0000-\u00FF]/.test(value);
+
+  const sanitizePdfText = (value: string) =>
+    (value || '')
+      .replace(/\u2014/g, '-')
+      .replace(/\u2013/g, '-')
+      .replace(/\u00B7/g, ' | ')
+      .replace(/\u2022/g, ' - ')
+      .replace(/[^\u0020-\u00FF\n\r\t]/g, '');
+
   const handleDownloadPdf = async () => {
-    if (!sheetRef.current) return;
     setDownloading(true);
     try {
-      const dataUrl = await toJpeg(sheetRef.current, {
-        quality: 0.96,
-        pixelRatio: 2,
-        backgroundColor: '#ffffff',
-      });
       const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-      const pdfW = pdf.internal.pageSize.getWidth();
-      const pdfH = pdf.internal.pageSize.getHeight();
-      const imgProps = pdf.getImageProperties(dataUrl);
-      const renderedH = (imgProps.height * pdfW) / imgProps.width;
+      const pageW = pdf.internal.pageSize.getWidth(); // 210mm
+      const pageH = pdf.internal.pageSize.getHeight(); // 297mm
+      const marginL = 15;
+      const marginR = 15;
+      const contentW = pageW - marginL - marginR; // 180mm
+      const rightX = pageW - marginR; // 195mm
+      const bottomLimit = pageH - 18;
 
-      let heightLeft = renderedH;
-      let position = 0;
-      pdf.addImage(dataUrl, 'JPEG', 0, position, pdfW, renderedH);
-      heightLeft -= pdfH;
-      while (heightLeft > 2) {
-        position -= pdfH;
-        pdf.addPage();
-        pdf.addImage(dataUrl, 'JPEG', 0, position, pdfW, renderedH);
-        heightLeft -= pdfH;
+      const NAVY: [number, number, number] = [22, 38, 60];
+      const RUST: [number, number, number] = [185, 79, 34];
+      const SLATE_900: [number, number, number] = [15, 23, 42];
+      const SLATE_700: [number, number, number] = [51, 65, 85];
+      const SLATE_500: [number, number, number] = [100, 116, 139];
+      const SLATE_400: [number, number, number] = [148, 163, 184];
+      const CARD_BG: [number, number, number] = [248, 250, 252];
+      const BORDER: [number, number, number] = [226, 232, 240];
+
+      let y = 15;
+
+      const ensureSpace = (neededMm: number, onNewPage?: () => void) => {
+        if (y + neededMm > bottomLimit) {
+          pdf.addPage();
+          y = 16;
+          if (onNewPage) onNewPage();
+        }
+      };
+
+      // --- HEADER ---
+      const headerTopY = y;
+      let leftBlockBottomY = headerTopY;
+
+      try {
+        const logoProps = pdf.getImageProperties(logoBase64);
+        const logoH = 12.5;
+        const logoW = Math.min(36, (logoProps.width / logoProps.height) * logoH);
+        pdf.addImage(logoBase64, 'JPEG', marginL, headerTopY, logoW, logoH);
+        leftBlockBottomY = headerTopY + logoH + 3.5;
+      } catch {
+        leftBlockBottomY = headerTopY + 2;
+      }
+
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(9.5);
+      pdf.setTextColor(...NAVY);
+      pdf.text('PrimeWay Invest & Logística, SU, Lda.', marginL, leftBlockBottomY);
+
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(8);
+      pdf.setTextColor(...SLATE_500);
+      pdf.text('Maputo, Republic of Mozambique  |  NUIT: 401760681', marginL, leftBlockBottomY + 4.2);
+      pdf.text('Email: comercial@primewayinvest.com  |  Global Sourcing & Procurement', marginL, leftBlockBottomY + 8.4);
+      leftBlockBottomY += 11;
+
+      // Right header metadata
+      let rightBlockY = headerTopY + 3;
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(7.5);
+      pdf.setTextColor(...RUST);
+      pdf.text('OFFICIAL BUYER ORDER', rightX, rightBlockY, { align: 'right' });
+
+      rightBlockY += 7.5;
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(19);
+      pdf.setTextColor(...NAVY);
+      pdf.text('PURCHASE ORDER', rightX, rightBlockY, { align: 'right' });
+
+      rightBlockY += 5.5;
+      pdf.setFont('courier', 'bold');
+      pdf.setFontSize(10);
+      pdf.setTextColor(...SLATE_900);
+      pdf.text(sanitizePdfText(poNumber), rightX, rightBlockY, { align: 'right' });
+
+      rightBlockY += 4.5;
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(8);
+      pdf.setTextColor(...SLATE_500);
+      const dateLine = `Issue Date: ${issueDate}${requiredShipDate ? `  |  Target ETD: ${requiredShipDate}` : ''}`;
+      pdf.text(dateLine, rightX, rightBlockY, { align: 'right' });
+
+      const refParts = [project?.code, proposal?.proposalNumber].filter(Boolean);
+      if (refParts.length > 0) {
+        rightBlockY += 4.2;
+        pdf.setFont('courier', 'normal');
+        pdf.setFontSize(8);
+        pdf.text(`Ref: ${sanitizePdfText(refParts.join(' / '))}`, rightX, rightBlockY, { align: 'right' });
+      }
+
+      y = Math.max(leftBlockBottomY, rightBlockY + 3.5);
+      pdf.setDrawColor(...NAVY);
+      pdf.setLineWidth(0.7);
+      pdf.line(marginL, y, rightX, y);
+      y += 6;
+
+      // --- TWO-COLUMN INFO CARDS ---
+      const cardGap = 6;
+      const cardW = (contentW - cardGap) / 2; // 87mm each
+      const cardPad = 4;
+      const innerCardW = cardW - cardPad * 2; // 79mm
+
+      // Pre-calculate left card content height
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(10);
+      const vendorCompanyLines = pdf.splitTextToSize(sanitizePdfText(vendorCompany || '-'), innerCardW);
+
+      const chineseImg =
+        vendorChineseName.trim() && hasNonLatin(vendorChineseName)
+          ? renderNonLatinLineToPng(vendorChineseName.trim(), 8.5, '#475569')
+          : null;
+      const latinChineseLines =
+        vendorChineseName.trim() && !chineseImg
+          ? pdf.splitTextToSize(sanitizePdfText(vendorChineseName.trim()), innerCardW)
+          : [];
+
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(8.2);
+      const vendorAddrLines = vendorAddress.trim()
+        ? pdf.splitTextToSize(sanitizePdfText(vendorAddress.trim()), innerCardW)
+        : [];
+      const vendorContactLines = vendorContact.trim()
+        ? pdf.splitTextToSize(`Attn: ${sanitizePdfText(vendorContact.trim())}`, innerCardW)
+        : [];
+      const vendorExtraLines = vendorEmailOrWechat.trim()
+        ? pdf.splitTextToSize(sanitizePdfText(vendorEmailOrWechat.trim()), innerCardW)
+        : [];
+
+      let leftCardH = cardPad + 4.5; // header label
+      leftCardH += vendorCompanyLines.length * 4.5 + 1;
+      if (chineseImg) leftCardH += Math.min(5.2, chineseImg.heightMm) + 1.2;
+      if (latinChineseLines.length) leftCardH += latinChineseLines.length * 3.8 + 0.8;
+      if (vendorAddrLines.length) leftCardH += vendorAddrLines.length * 3.8 + 1;
+      if (vendorContactLines.length) leftCardH += vendorContactLines.length * 3.8 + 1.4;
+      if (vendorExtraLines.length) leftCardH += vendorExtraLines.length * 3.6 + 0.6;
+      leftCardH += cardPad;
+
+      // Pre-calculate right card rows
+      const termRows: Array<{ label: string; value: string; bold?: boolean }> = [
+        { label: 'Trade Term (Incoterm):', value: sanitizePdfText(incoterm), bold: true },
+        { label: 'Port of Loading:', value: sanitizePdfText(loadingPort || '-') },
+        { label: 'Port of Destination:', value: sanitizePdfText(destinationPort || '-') },
+        { label: 'Currency:', value: 'USD (United States Dollars)' },
+      ];
+      const termValueMaxW = 45;
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8.2);
+      const wrappedTermRows = termRows.map((row) => ({
+        ...row,
+        lines: pdf.splitTextToSize(row.value, termValueMaxW) as string[],
+      }));
+      let rightCardH = cardPad + 4.5;
+      wrappedTermRows.forEach((row) => {
+        rightCardH += Math.max(1, row.lines.length) * 4.0 + 1.4;
+      });
+      rightCardH += cardPad;
+
+      const cardsH = Math.max(leftCardH, rightCardH, 32);
+
+      // Draw both card backgrounds & borders
+      pdf.setFillColor(...CARD_BG);
+      pdf.setDrawColor(...BORDER);
+      pdf.setLineWidth(0.3);
+      pdf.roundedRect(marginL, y, cardW, cardsH, 2, 2, 'FD');
+      pdf.roundedRect(marginL + cardW + cardGap, y, cardW, cardsH, 2, 2, 'FD');
+
+      // Render Left Card
+      let ly = y + cardPad + 2.5;
+      const lx = marginL + cardPad;
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(7);
+      pdf.setTextColor(...SLATE_400);
+      pdf.text('VENDOR / SELLER (CHINA)', lx, ly);
+      ly += 4.8;
+
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(10);
+      pdf.setTextColor(...NAVY);
+      pdf.text(vendorCompanyLines, lx, ly);
+      ly += vendorCompanyLines.length * 4.5 + 0.6;
+
+      if (chineseImg) {
+        const maxW = innerCardW;
+        const drawH = Math.min(4.8, chineseImg.heightMm);
+        const ratio = drawH / chineseImg.heightMm;
+        const drawW = Math.min(maxW, chineseImg.widthMm * ratio);
+        pdf.addImage(chineseImg.dataUrl, 'PNG', lx - 0.5, ly - 3.2, drawW, drawH);
+        ly += drawH + 1.2;
+      } else if (latinChineseLines.length) {
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(8.2);
+        pdf.setTextColor(...SLATE_700);
+        pdf.text(latinChineseLines, lx, ly);
+        ly += latinChineseLines.length * 3.8 + 0.8;
+      }
+
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(8.2);
+      if (vendorAddrLines.length) {
+        pdf.setTextColor(...SLATE_700);
+        pdf.text(vendorAddrLines, lx, ly);
+        ly += vendorAddrLines.length * 3.8 + 1;
+      }
+      if (vendorContactLines.length) {
+        pdf.setTextColor(...SLATE_900);
+        pdf.text(vendorContactLines, lx, ly + 0.4);
+        ly += vendorContactLines.length * 3.8 + 1.2;
+      }
+      if (vendorExtraLines.length) {
+        pdf.setFontSize(7.6);
+        pdf.setTextColor(...SLATE_500);
+        pdf.text(vendorExtraLines, lx, ly);
+      }
+
+      // Render Right Card
+      const rx = marginL + cardW + cardGap + cardPad;
+      const rRightX = marginL + cardW + cardGap + cardW - cardPad;
+      let ry = y + cardPad + 2.5;
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(7);
+      pdf.setTextColor(...SLATE_400);
+      pdf.text('SHIPPING & TRADE TERMS', rx, ry);
+      ry += 5;
+
+      wrappedTermRows.forEach((row) => {
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(8);
+        pdf.setTextColor(...SLATE_500);
+        pdf.text(row.label, rx, ry);
+
+        pdf.setFont('helvetica', row.bold ? 'bold' : 'normal');
+        pdf.setFontSize(8.2);
+        pdf.setTextColor(...(row.bold ? NAVY : SLATE_900));
+        row.lines.forEach((line, i) => {
+          pdf.text(line, rRightX, ry + i * 3.8, { align: 'right' });
+        });
+        ry += Math.max(1, row.lines.length) * 4.0 + 1.4;
+      });
+
+      y += cardsH + 7;
+
+      // --- ORDER ITEMS TABLE ---
+      // Column widths summing to 180mm
+      const colW = {
+        idx: 10,
+        desc: 74,
+        hs: 24,
+        qty: 20,
+        unit: 25,
+        total: 27,
+      };
+      const colX = {
+        idx: marginL,
+        desc: marginL + colW.idx,
+        hs: marginL + colW.idx + colW.desc,
+        qty: marginL + colW.idx + colW.desc + colW.hs,
+        unit: marginL + colW.idx + colW.desc + colW.hs + colW.qty,
+        total: marginL + colW.idx + colW.desc + colW.hs + colW.qty + colW.unit,
+      };
+
+      const drawTableHeader = () => {
+        const headerH = 8.5;
+        pdf.setFillColor(...NAVY);
+        pdf.rect(marginL, y, contentW, headerH, 'F');
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(8);
+        pdf.setTextColor(255, 255, 255);
+        const textY = y + 5.6;
+        pdf.text('#', colX.idx + 3, textY);
+        pdf.text('Description & Specifications', colX.desc + 2, textY);
+        pdf.text('HS Code', colX.hs + 2, textY);
+        pdf.text('Qty', colX.qty + colW.qty - 2, textY, { align: 'right' });
+        pdf.text('Unit Price', colX.unit + colW.unit - 2, textY, { align: 'right' });
+        pdf.text('Total (USD)', colX.total + colW.total - 3, textY, { align: 'right' });
+        y += headerH;
+      };
+
+      drawTableHeader();
+
+      items.forEach((it, idx) => {
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(8.5);
+        const descLines = pdf.splitTextToSize(sanitizePdfText(it.description || '-'), colW.desc - 4) as string[];
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(7.5);
+        const specsLines = it.specs.trim()
+          ? (pdf.splitTextToSize(sanitizePdfText(it.specs.trim()), colW.desc - 4) as string[])
+          : [];
+        const qtyStr = `${(Number(it.quantity) || 0).toLocaleString('en-US')} ${sanitizePdfText(it.unit || '')}`.trim();
+        const qtyLines = pdf.splitTextToSize(qtyStr, colW.qty - 3) as string[];
+
+        const descBlockH = descLines.length * 4.0 + (specsLines.length > 0 ? specsLines.length * 3.5 + 1.2 : 0);
+        const rowH = Math.max(10.5, descBlockH + 5.5, qtyLines.length * 3.8 + 5.5);
+
+        ensureSpace(rowH + 10, drawTableHeader);
+
+        // Subtle zebra tint for even rows
+        if (idx % 2 === 1) {
+          pdf.setFillColor(252, 253, 255);
+          pdf.rect(marginL, y, contentW, rowH, 'F');
+        }
+
+        // Left/right border + bottom divider
+        pdf.setDrawColor(...BORDER);
+        pdf.setLineWidth(0.25);
+        pdf.line(marginL, y, marginL, y + rowH);
+        pdf.line(rightX, y, rightX, y + rowH);
+        pdf.line(marginL, y + rowH, rightX, y + rowH);
+
+        const topTextY = y + 4.8;
+
+        // #
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(8.2);
+        pdf.setTextColor(...SLATE_500);
+        pdf.text(String(idx + 1), colX.idx + 3, topTextY);
+
+        // Description + specs
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(8.5);
+        pdf.setTextColor(...SLATE_900);
+        pdf.text(descLines, colX.desc + 2, topTextY);
+        if (specsLines.length > 0) {
+          pdf.setFont('helvetica', 'normal');
+          pdf.setFontSize(7.5);
+          pdf.setTextColor(...SLATE_500);
+          pdf.text(specsLines, colX.desc + 2, topTextY + descLines.length * 4.0 + 0.6);
+        }
+
+        // HS Code
+        pdf.setFont('courier', 'normal');
+        pdf.setFontSize(8);
+        pdf.setTextColor(...SLATE_700);
+        pdf.text(sanitizePdfText(it.hsCode || '-'), colX.hs + 2, topTextY);
+
+        // Qty
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(8.2);
+        pdf.setTextColor(...SLATE_900);
+        qtyLines.forEach((qLine, qi) => {
+          pdf.text(qLine, colX.qty + colW.qty - 2, topTextY + qi * 3.8, { align: 'right' });
+        });
+
+        // Unit Price
+        pdf.setFont('courier', 'normal');
+        pdf.setFontSize(8.2);
+        pdf.setTextColor(...SLATE_900);
+        pdf.text(fmtUsd(it.unitPriceUSD), colX.unit + colW.unit - 2, topTextY, { align: 'right' });
+
+        // Line Total
+        pdf.setFont('courier', 'bold');
+        pdf.setFontSize(8.5);
+        pdf.setTextColor(...NAVY);
+        pdf.text(fmtUsd(it.quantity * it.unitPriceUSD), colX.total + colW.total - 3, topTextY, { align: 'right' });
+
+        y += rowH;
+      });
+
+      // Table Total Footer
+      const totalRowH = 10;
+      ensureSpace(totalRowH + 8);
+      pdf.setFillColor(...CARD_BG);
+      pdf.setDrawColor(...BORDER);
+      pdf.setLineWidth(0.3);
+      pdf.rect(marginL, y, contentW, totalRowH, 'FD');
+      pdf.setDrawColor(148, 163, 184);
+      pdf.setLineWidth(0.45);
+      pdf.line(marginL, y, rightX, y);
+
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8.5);
+      pdf.setTextColor(...SLATE_700);
+      pdf.text(
+        `TOTAL ORDER AMOUNT (${sanitizePdfText(incoterm)} USD)`,
+        colX.total - 4,
+        y + 6.4,
+        { align: 'right' }
+      );
+
+      pdf.setFont('courier', 'bold');
+      pdf.setFontSize(10.5);
+      pdf.setTextColor(...RUST);
+      pdf.text(fmtUsd(subtotalUSD), colX.total + colW.total - 3, y + 6.5, { align: 'right' });
+      y += totalRowH + 8;
+
+      // --- TERMS & CONDITIONS ---
+      pdf.setDrawColor(...BORDER);
+      pdf.setLineWidth(0.3);
+      pdf.line(marginL, y, rightX, y);
+      y += 5.5;
+
+      const sections = [
+        { title: '1. PAYMENT TERMS', paragraphs: [paymentTerms] },
+        { title: '2. PACKAGING & SHIPPING MARKS', paragraphs: [packingInstructions] },
+        {
+          title: '3. QUALITY CONTROL & MANDATORY EXPORT DOCUMENTS',
+          paragraphs: [
+            qcTerms,
+            'Required shipping documents upon dispatch: Signed Commercial Invoice (CI), Detailed Packing List (PL with carton weights & CBM), Original Bill of Lading / Telex Release (or AWB), and Certificate of Origin / Inspection Certificate where applicable.',
+          ],
+        },
+      ];
+
+      sections.forEach((sec) => {
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(8.2);
+        const wrappedParas = sec.paragraphs
+          .filter((p) => p && p.trim())
+          .map((p) => pdf.splitTextToSize(sanitizePdfText(p.trim()), contentW) as string[]);
+        const neededH = 5.5 + wrappedParas.reduce((sum, lines) => sum + lines.length * 4.0 + 1.8, 0) + 3;
+        ensureSpace(neededH);
+
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(7.5);
+        pdf.setTextColor(...NAVY);
+        pdf.text(sec.title, marginL, y);
+        y += 4.2;
+
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(8.2);
+        wrappedParas.forEach((lines, pi) => {
+          pdf.setTextColor(...(pi === 0 ? SLATE_700 : SLATE_500));
+          pdf.text(lines, marginL, y);
+          y += lines.length * 4.0 + 1.8;
+        });
+        y += 2.5;
+      });
+
+      // --- DUAL SIGNATURE BLOCK ---
+      ensureSpace(34);
+      y += 14;
+      const sigGap = 16;
+      const sigW = (contentW - sigGap) / 2; // 82mm each
+      const sig2X = marginL + sigW + sigGap;
+
+      pdf.setDrawColor(...SLATE_400);
+      pdf.setLineWidth(0.35);
+      pdf.line(marginL, y, marginL + sigW, y);
+      pdf.line(sig2X, y, sig2X + sigW, y);
+
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8.5);
+      pdf.setTextColor(...NAVY);
+      pdf.text('Authorized Buyer Signature & Stamp', marginL, y + 4.5);
+      pdf.text('Confirmed & Accepted by Seller', sig2X, y + 4.5);
+
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(7.8);
+      pdf.setTextColor(...SLATE_500);
+      pdf.text('PrimeWay Invest & Logística, SU, Lda.', marginL, y + 8.8);
+      const sellerSigLines = pdf.splitTextToSize(
+        `${sanitizePdfText(vendorCompany)} (Company Chop & Date)`,
+        sigW
+      ) as string[];
+      pdf.text(sellerSigLines, sig2X, y + 8.8);
+
+      // --- PAGE FOOTERS ---
+      const totalPages = pdf.getNumberOfPages();
+      for (let p = 1; p <= totalPages; p++) {
+        pdf.setPage(p);
+        pdf.setDrawColor(...BORDER);
+        pdf.setLineWidth(0.2);
+        pdf.line(marginL, pageH - 12.5, rightX, pageH - 12.5);
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(7.2);
+        pdf.setTextColor(...SLATE_400);
+        pdf.text(
+          `PrimeWay Invest & Logística, SU, Lda.  |  Official Purchase Order ${sanitizePdfText(poNumber)}`,
+          marginL,
+          pageH - 8.5
+        );
+        pdf.text(`Page ${p} of ${totalPages}`, rightX, pageH - 8.5, { align: 'right' });
       }
 
       const safeFile = poNumber.replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -291,10 +771,10 @@ export const PurchaseOrderPdfModal: React.FC<PurchaseOrderPdfModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
-      <div className="bg-slate-100 rounded-2xl w-full max-w-5xl max-h-[94vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200">
+    <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto print:static print:bg-white print:p-0 print:block">
+      <div className="bg-slate-100 rounded-2xl w-full max-w-5xl max-h-[94vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 print:bg-white print:rounded-none print:shadow-none print:border-0 print:max-w-none print:max-h-none print:overflow-visible">
         {/* Modal Top Toolbar */}
-        <div className="bg-[#16263c] text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0 no-print">
+        <div className="bg-[#16263c] text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0 no-print print:hidden">
           <div className="flex items-center gap-2.5">
             <FileCheck2 size={18} className="text-[#e88a5d]" />
             <div>
@@ -351,10 +831,10 @@ export const PurchaseOrderPdfModal: React.FC<PurchaseOrderPdfModalProps> = ({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 print:p-0 print:overflow-visible">
           {/* Quick Inline Editor (No-Print) */}
           {showEditor && (
-            <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-4 no-print">
+            <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-4 no-print print:hidden">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
                 <span className="text-xs font-bold text-[#16263c]">
                   Personalizar Dados da Purchase Order (actualiza a pré-visualização em tempo real)
@@ -569,8 +1049,7 @@ export const PurchaseOrderPdfModal: React.FC<PurchaseOrderPdfModalProps> = ({
 
           {/* Printable A4 Purchase Order Document */}
           <div
-            ref={sheetRef}
-            className="bg-white mx-auto max-w-[820px] shadow-md border border-slate-200 p-8 sm:p-10 text-slate-900 space-y-6"
+            className="bg-white mx-auto max-w-[820px] shadow-md border border-slate-200 p-8 sm:p-10 text-slate-900 space-y-6 print:shadow-none print:border-0 print:max-w-none print:p-4"
           >
             {/* Header */}
             <div className="flex items-start justify-between gap-6 border-b-2 border-[#16263c] pb-5">
