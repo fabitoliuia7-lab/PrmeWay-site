@@ -835,6 +835,50 @@ service cloud.firestore {
              data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
     }
 
+    function isValidProcurementProject(data) {
+      return data.keys().hasAll([
+               'id', 'code', 'name', 'modality', 'status', 'clientName', 'clientCompany',
+               'incoterm', 'loadingPort', 'destinationPort', 'exchangeRateUsdMzn',
+               'startDate', 'tasks', 'links', 'documents', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'code', 'name', 'modality', 'status',
+               'proposalId', 'proposalNumber', 'clientId', 'crmClientId',
+               'clientName', 'clientCompany', 'supplierName',
+               'incoterm', 'loadingPort', 'destinationPort', 'containerOrBl', 'trackingCode',
+               'exchangeRateUsdMzn', 'startDate', 'targetDeliveryDate', 'baselineLockedAt',
+               'tasks', 'links', 'documents', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.id) &&
+             data.code is string && data.code.size() > 0 && data.code.size() <= 64 &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 300 &&
+             data.modality in ['maritimo_fcl', 'grupagem_lcl', 'aereo', 'viatura'] &&
+             data.status in ['planeamento', 'em_execucao', 'em_risco', 'alfandega', 'concluido', 'pausado'] &&
+             (!data.keys().hasAny(['proposalId']) || data.proposalId == null || (data.proposalId is string && data.proposalId.size() <= 128)) &&
+             (!data.keys().hasAny(['proposalNumber']) || data.proposalNumber == null || (data.proposalNumber is string && data.proposalNumber.size() <= 64)) &&
+             (!data.keys().hasAny(['clientId']) || data.clientId == null || (data.clientId is string && data.clientId.size() <= 128)) &&
+             (!data.keys().hasAny(['crmClientId']) || data.crmClientId == null || (data.crmClientId is string && data.crmClientId.size() <= 128)) &&
+             data.clientName is string && data.clientName.size() > 0 && data.clientName.size() <= 200 &&
+             data.clientCompany is string && data.clientCompany.size() > 0 && data.clientCompany.size() <= 300 &&
+             (!data.keys().hasAny(['supplierName']) || (data.supplierName is string && data.supplierName.size() <= 300)) &&
+             data.incoterm is string && data.incoterm.size() > 0 && data.incoterm.size() <= 24 &&
+             data.loadingPort is string && data.loadingPort.size() > 0 && data.loadingPort.size() <= 150 &&
+             data.destinationPort is string && data.destinationPort.size() > 0 && data.destinationPort.size() <= 150 &&
+             (!data.keys().hasAny(['containerOrBl']) || (data.containerOrBl is string && data.containerOrBl.size() <= 120)) &&
+             (!data.keys().hasAny(['trackingCode']) || (data.trackingCode is string && data.trackingCode.size() <= 64)) &&
+             data.exchangeRateUsdMzn is number && data.exchangeRateUsdMzn > 0 &&
+             data.startDate is string && data.startDate.size() > 0 && data.startDate.size() <= 32 &&
+             (!data.keys().hasAny(['targetDeliveryDate']) || (data.targetDeliveryDate is string && data.targetDeliveryDate.size() <= 32)) &&
+             (!data.keys().hasAny(['baselineLockedAt']) || data.baselineLockedAt == null || (data.baselineLockedAt is string && data.baselineLockedAt.size() <= 64)) &&
+             data.tasks is list && data.tasks.size() >= 1 && data.tasks.size() <= 120 && data.tasks[0] is map &&
+             data.links is list && data.links.size() <= 200 && (data.links.size() == 0 || data.links[0] is map) &&
+             data.documents is list && data.documents.size() <= 50 && (data.documents.size() == 0 || data.documents[0] is map) &&
+             (!data.keys().hasAny(['notes']) || (data.notes is string && data.notes.size() <= 4000)) &&
+             (!data.keys().hasAny(['createdBy']) || (data.createdBy is string && data.createdBy.size() <= 254)) &&
+             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64 &&
+             data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 64;
+    }
+
     // ===============================================================
     // Match Rules
     // ===============================================================
@@ -1168,6 +1212,17 @@ service cloud.firestore {
                        incoming().id == logId;
       allow update: if false;
       allow delete: if isValidId(logId) && isAdmin();
+    }
+
+    match /procurement_projects/{projectId} {
+      allow get: if isValidId(projectId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(projectId) && isAdmin() && isValidProcurementProject(incoming()) &&
+                       incoming().id == projectId;
+      allow update: if isValidId(projectId) && isAdmin() && isValidProcurementProject(incoming()) &&
+                       incoming().id == existing().id &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(projectId) && isAdmin();
     }
   }
 }

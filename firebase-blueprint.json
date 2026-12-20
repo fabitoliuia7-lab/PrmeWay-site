@@ -720,6 +720,60 @@
         "createdAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "companyCode", "entityTable", "entityId", "action", "actorUid", "actorEmail", "newState", "checksum", "createdAt"]
+    },
+    "ProcurementProject": {
+      "title": "Procurement Project",
+      "description": "End-to-end China-to-Mozambique procurement and import execution project with CPM/PERT schedule, baseline budget, and document checklist.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "code": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 300 },
+        "modality": { "type": "string", "enum": ["maritimo_fcl", "grupagem_lcl", "aereo", "viatura"] },
+        "status": { "type": "string", "enum": ["planeamento", "em_execucao", "em_risco", "alfandega", "concluido", "pausado"] },
+        "proposalId": { "type": "string", "maxLength": 128 },
+        "proposalNumber": { "type": "string", "maxLength": 64 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "crmClientId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 200 },
+        "clientCompany": { "type": "string", "maxLength": 300 },
+        "supplierName": { "type": "string", "maxLength": 300 },
+        "incoterm": { "type": "string", "maxLength": 24 },
+        "loadingPort": { "type": "string", "maxLength": 150 },
+        "destinationPort": { "type": "string", "maxLength": 150 },
+        "containerOrBl": { "type": "string", "maxLength": 120 },
+        "trackingCode": { "type": "string", "maxLength": 64 },
+        "exchangeRateUsdMzn": { "type": "number" },
+        "startDate": { "type": "string", "maxLength": 32 },
+        "targetDeliveryDate": { "type": "string", "maxLength": 32 },
+        "baselineLockedAt": { "type": "string", "maxLength": 64 },
+        "tasks": { "type": "array", "description": "Bounded list (1-120) of WBS phases, tasks, and milestones." },
+        "links": { "type": "array", "description": "Bounded list (0-200) of task dependency links (FS/SS/FF/SF)." },
+        "documents": { "type": "array", "description": "Bounded list (0-50) of required import document checklist items." },
+        "notes": { "type": "string", "maxLength": 4000 },
+        "createdBy": { "type": "string", "maxLength": 254 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "code",
+        "name",
+        "modality",
+        "status",
+        "clientName",
+        "clientCompany",
+        "incoterm",
+        "loadingPort",
+        "destinationPort",
+        "exchangeRateUsdMzn",
+        "startDate",
+        "tasks",
+        "links",
+        "documents",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -850,6 +904,10 @@
     "/fin_audit_logs/{logId}": {
       "schema": "FinAuditLog",
       "description": "Immutable SHA-256 hash-chained audit logs."
+    },
+    "/procurement_projects/{projectId}": {
+      "schema": "ProcurementProject",
+      "description": "PrimeWay procurement execution projects with CPM/PERT schedules, baseline costs, and import document checklists."
     }
   }
 }

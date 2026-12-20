@@ -14,7 +14,8 @@ import {
   CloudOff,
   RefreshCw,
   Lock,
-  FileCheck2
+  FileCheck2,
+  FolderKanban
 } from 'lucide-react';
 import { 
   Supplier, 
@@ -68,6 +69,16 @@ import { CatalogsDocumentsView } from './components/CatalogsDocumentsView';
 import { ClientsView } from './components/ClientsView';
 import { SettingsView } from './components/SettingsView';
 import { CommercialProposalModal } from './components/CommercialProposalModal';
+import { ProcurementProjectsView } from '../procurement/components/ProcurementProjectsView';
+import type { ProcurementProject } from '../procurement/types';
+import {
+  deleteProcurementProjectFromFirestore,
+  loadLocalProcurementProjects,
+  loadProcurementProjectsFromFirestore,
+  saveLocalProcurementProjects,
+  saveProcurementProjectToFirestore,
+} from '../procurement/storage';
+import { createProcurementProjectFromProposal } from '../procurement/templates';
 import './sourcing-ui.css';
 
 export interface SourcingModuleProps {
@@ -126,6 +137,14 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
   const [crmSyncMessage, setCrmSyncMessage] = useState<string | null>(null);
   const [isSyncingCrm, setIsSyncingCrm] = useState(false);
 
+  // Procurement Projects State (CPM/PERT Execution Layer)
+  const [procurementProjects, setProcurementProjects] = useState<ProcurementProject[]>(() =>
+    loadLocalProcurementProjects()
+  );
+  const procurementProjectsRef = useRef(procurementProjects);
+  procurementProjectsRef.current = procurementProjects;
+  const [initialProjectIdToOpen, setInitialProjectIdToOpen] = useState<string | null>(null);
+
   const [cloudStatus, setCloudStatus] = useState<'idle' | 'loading' | 'saving' | 'synced' | 'error'>('idle');
   const [cloudError, setCloudError] = useState<string | null>(null);
 
@@ -134,14 +153,22 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
     saveSourcingData(data);
   }, [data]);
 
+  useEffect(() => {
+    saveLocalProcurementProjects(procurementProjects);
+  }, [procurementProjects]);
+
   const syncFromCloud = useCallback(async () => {
     if (!isAuthReady || !isAdmin) return;
     setCloudStatus('loading');
     setCloudError(null);
     try {
-      const { store, crmClients: loadedCrm } = await loadSourcingFromFirestore();
+      const [{ store, crmClients: loadedCrm }, loadedProjects] = await Promise.all([
+        loadSourcingFromFirestore(),
+        loadProcurementProjectsFromFirestore(),
+      ]);
       setData(store);
       setCrmClients(loadedCrm);
+      setProcurementProjects(loadedProjects);
       setCloudStatus('synced');
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Erro ao sincronizar Sourcing com a nuvem.';
@@ -682,6 +709,60 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
     });
   };
 
+  // --- Handlers: Procurement Projects ---
+  const handleSaveProcurementProject = (project: ProcurementProject) => {
+    setProcurementProjects(prev => {
+      const idx = prev.findIndex(p => p.id === project.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = project;
+        return next;
+      }
+      return [project, ...prev];
+    });
+    void runCloudMutation(async () => {
+      await saveProcurementProjectToFirestore(project);
+    });
+  };
+
+  const handleDeleteProcurementProject = (projectId: string) => {
+    setProcurementProjects(prev => prev.filter(p => p.id !== projectId));
+    void runCloudMutation(async () => {
+      await deleteProcurementProjectFromFirestore(projectId);
+    });
+  };
+
+  const handleOpenOrCreateProjectFromProposal = (proposal: CommercialProposal) => {
+    const existing = procurementProjectsRef.current.find(p => p.proposalId === proposal.id);
+    if (existing) {
+      setInitialProjectIdToOpen(existing.id);
+      setActiveTab('projetos');
+      return;
+    }
+
+    const id = `PRJ-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    const year = new Date().getFullYear();
+    const seq = procurementProjectsRef.current.length + 1;
+    const code = `PW-PRJ-${year}-${String(seq).padStart(3, '0')}`;
+    const modality = (proposal.totalCbm || 0) >= 15 ? 'maritimo_fcl' : 'grupagem_lcl';
+
+    const created = createProcurementProjectFromProposal({
+      id,
+      code,
+      proposal,
+      modality,
+    });
+
+    handleSaveProcurementProject(created);
+    setInitialProjectIdToOpen(created.id);
+    setActiveTab('projetos');
+  };
+
+  const projectsByProposalId = procurementProjects.reduce<Record<string, string>>((acc, p) => {
+    if (p.proposalId) acc[p.proposalId] = p.id;
+    return acc;
+  }, {});
+
   // Nav Items
   const navItems = [
     { id: 'dashboard', label: 'Painel', icon: LayoutDashboard },
@@ -691,6 +772,7 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
     { id: 'cotacoes', label: 'Cotações', icon: FileText, count: data.quotes.length },
     { id: 'comparacao', label: 'Comparar', icon: Scale },
     { id: 'propostas', label: 'Propostas', icon: FileCheck2, count: (data.proposals || []).length },
+    { id: 'projetos', label: 'Projetos', icon: FolderKanban, count: procurementProjects.length },
     { id: 'documentos', label: 'Documentos', icon: FolderDown, count: data.documents.length },
     { id: 'clientes', label: 'Clientes', icon: Users, count: data.clients.length },
     { id: 'configuracoes', label: 'Definições', icon: SettingsIcon }
@@ -942,6 +1024,22 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
             onOpenCrmClient={onOpenCrmClient}
             initialDraftProposal={draftProposalToEdit}
             onConsumeInitialDraft={() => setDraftProposalToEdit(null)}
+            projectsByProposalId={projectsByProposalId}
+            onOpenOrCreateProject={handleOpenOrCreateProjectFromProposal}
+          />
+        )}
+
+        {activeTab === 'projetos' && (
+          <ProcurementProjectsView
+            projects={procurementProjects}
+            proposals={data.proposals || []}
+            clients={data.clients}
+            suppliers={data.suppliers}
+            defaultExchangeRate={data.settings.exchangeRates.USD_MZN || data.settings.exchangeRates.USD_TO_MZN || 64}
+            initialProjectId={initialProjectIdToOpen}
+            onConsumeInitialProjectId={() => setInitialProjectIdToOpen(null)}
+            onSaveProject={handleSaveProcurementProject}
+            onDeleteProject={handleDeleteProcurementProject}
           />
         )}
 

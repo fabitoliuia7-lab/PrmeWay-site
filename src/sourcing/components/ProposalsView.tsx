@@ -18,6 +18,7 @@ import {
   Calculator,
   Ship,
   Loader2,
+  FolderKanban,
 } from 'lucide-react';
 import type {
   CommercialProposal,
@@ -52,6 +53,8 @@ interface ProposalsViewProps {
   onOpenCrmClient?: (crmClientId?: string) => void;
   initialDraftProposal?: CommercialProposal | null;
   onConsumeInitialDraft?: () => void;
+  projectsByProposalId?: Record<string, string>;
+  onOpenOrCreateProject?: (proposal: CommercialProposal) => void;
 }
 
 const DEFAULT_VALIDITY_DATE = () => {
@@ -127,6 +130,8 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
   onOpenCrmClient,
   initialDraftProposal,
   onConsumeInitialDraft,
+  projectsByProposalId,
+  onOpenOrCreateProject,
 }) => {
   const { toastSuccess, toastWarning, toastError, confirm } = useUiFeedback();
 
@@ -890,6 +895,25 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
                               <CheckCircle2 size={12} />
                               <span>Em Curso</span>
                             </span>
+                          )}
+                          {onOpenOrCreateProject && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenOrCreateProject(prop)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                                projectsByProposalId?.[prop.id]
+                                  ? 'bg-sky-50 text-[#16263c] border border-sky-200 hover:bg-sky-100'
+                                  : 'bg-[#b94f22] hover:bg-[#9c401a] text-white'
+                              }`}
+                              title={
+                                projectsByProposalId?.[prop.id]
+                                  ? 'Abrir cronograma CPM/Gantt deste projeto de procurement'
+                                  : 'Criar Projeto de Procurement (Gantt, Kanban, Baseline 0) a partir desta proposta'
+                              }
+                            >
+                              <FolderKanban size={13} />
+                              <span>{projectsByProposalId?.[prop.id] ? 'Abrir Projeto' : 'Projeto'}</span>
+                            </button>
                           )}
                           <button
                             type="button"
