@@ -19,6 +19,7 @@ import {
   Ship,
   Loader2,
   FolderKanban,
+  ClipboardCheck,
 } from 'lucide-react';
 import type {
   CommercialProposal,
@@ -29,6 +30,8 @@ import type {
   ProductSupplierRelation,
   SourcingClient,
   SourcingSettings,
+  Supplier,
+  SupplierContact,
 } from '../types';
 import { generateNextId } from '../idGenerator';
 import {
@@ -38,6 +41,7 @@ import {
 } from '../utils/proposalCalc';
 import { convertProposalToOperation } from '../utils/proposalConversion';
 import { CommercialProposalPdfModal } from './CommercialProposalPdfModal';
+import { PurchaseOrderPdfModal } from '../../procurement/components/PurchaseOrderPdfModal';
 import { useUiFeedback } from '../../components/UiFeedbackContext';
 import { exportToCsv } from '../../utils/exportCsv';
 
@@ -47,6 +51,8 @@ interface ProposalsViewProps {
   relations: ProductSupplierRelation[];
   clients: SourcingClient[];
   crmClients: CrmClientSummary[];
+  suppliers?: Supplier[];
+  contacts?: SupplierContact[];
   settings: SourcingSettings;
   onSaveProposal: (proposal: CommercialProposal) => void;
   onDeleteProposal: (proposalId: string) => void;
@@ -124,6 +130,8 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
   relations,
   clients,
   crmClients,
+  suppliers = [],
+  contacts = [],
   settings,
   onSaveProposal,
   onDeleteProposal,
@@ -139,6 +147,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
   const [statusFilter, setStatusFilter] = useState<'todos' | CommercialProposalStatus>('todos');
   const [isBuilderOpen, setIsBuilderOpen] = useState(false);
   const [previewProposal, setPreviewProposal] = useState<CommercialProposal | null>(null);
+  const [poProposal, setPoProposal] = useState<CommercialProposal | null>(null);
   const [selectedCatalogProductId, setSelectedCatalogProductId] = useState('');
   const [convertingProposalId, setConvertingProposalId] = useState<string | null>(null);
 
@@ -380,14 +389,14 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
 
   const handleDelete = async (proposal: CommercialProposal) => {
     const ok = await confirm({
-      title: 'Excluir Proposta Comercial',
-      message: `Tem certeza que deseja excluir a proposta ${proposal.proposalNumber} (${proposal.clientCompany || proposal.clientName})? Esta ação não pode ser revertida.`,
-      confirmLabel: 'Excluir',
+      title: 'Eliminar Proposta Comercial',
+      message: `Tem a certeza que deseja eliminar a proposta ${proposal.proposalNumber} (${proposal.clientCompany || proposal.clientName})? Esta acção não pode ser revertida.`,
+      confirmLabel: 'Eliminar',
       tone: 'danger',
     });
     if (!ok) return;
     onDeleteProposal(proposal.id);
-    toastSuccess(`Proposta ${proposal.proposalNumber} excluída.`);
+    toastSuccess(`Proposta ${proposal.proposalNumber} eliminada.`);
   };
 
   const handleSelectClientKey = (key: string) => {
@@ -408,7 +417,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
 
   const handleAddCatalogProduct = () => {
     if (!selectedCatalogProductId) {
-      toastWarning('Selecione um produto do catálogo para adicionar.');
+      toastWarning('Seleccione um produto do catálogo para adicionar.');
       return;
     }
     const product = products.find(p => p.id === selectedCatalogProductId);
@@ -487,7 +496,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
       return null;
     }
     if (!form.clientCompany.trim() && !form.clientName.trim()) {
-      toastWarning('Selecione ou informe o nome/empresa do cliente.');
+      toastWarning('Seleccione ou informe o nome/empresa do cliente.');
       return null;
     }
     const validItems = form.items.filter(it => it.name.trim() && Number(it.quantity) > 0);
@@ -592,7 +601,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
       );
     } catch (err) {
       console.error('Erro ao converter proposta em operação:', err);
-      toastError('Não foi possível converter a proposta. Verifique se tem sessão de Administrador ativa.');
+      toastError('Não foi possível converter a proposta. Verifique se tem sessão de Administrador activa.');
     } finally {
       setConvertingProposalId(null);
     }
@@ -790,7 +799,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
                   <th className="py-3 px-3 text-center">Itens / Carga</th>
                   <th className="py-3 px-4 text-right">Valor Total</th>
                   <th className="py-3 px-3 text-center">Estado</th>
-                  <th className="py-3 px-4 text-right">Ações</th>
+                  <th className="py-3 px-4 text-right">Acções</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -907,19 +916,28 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
                               }`}
                               title={
                                 projectsByProposalId?.[prop.id]
-                                  ? 'Abrir cronograma CPM/Gantt deste projeto de procurement'
-                                  : 'Criar Projeto de Procurement (Gantt, Kanban, Baseline 0) a partir desta proposta'
+                                  ? 'Abrir cronograma CPM/Gantt deste projecto de procurement'
+                                  : 'Criar Projecto de Procurement (Gantt, Kanban, Baseline 0) a partir desta proposta'
                               }
                             >
                               <FolderKanban size={13} />
-                              <span>{projectsByProposalId?.[prop.id] ? 'Abrir Projeto' : 'Projeto'}</span>
+                              <span>{projectsByProposalId?.[prop.id] ? 'Abrir Projecto' : 'Projecto'}</span>
                             </button>
                           )}
                           <button
                             type="button"
+                            onClick={() => setPoProposal(prop)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[#16263c] text-[11px] font-bold cursor-pointer"
+                            title="Emitir Purchase Order (PO) em inglês para o fornecedor na China"
+                          >
+                            <ClipboardCheck size={13} className="text-[#b94f22]" />
+                            <span>PO</span>
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => setPreviewProposal(prop)}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#16263c] hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer"
-                            title="Ver e Baixar PDF"
+                            title="Ver e Transferir PDF"
                           >
                             <FileText size={13} />
                             <span>PDF</span>
@@ -944,7 +962,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
                             type="button"
                             onClick={() => void handleDelete(prop)}
                             className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 cursor-pointer"
-                            title="Excluir Proposta"
+                            title="Eliminar Proposta"
                           >
                             <Trash2 size={14} />
                           </button>
@@ -1033,14 +1051,14 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-2 border-t border-slate-200">
                   <div className="md:col-span-6">
                     <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                      Selecionar Cliente (Sourcing / CRM)
+                      Seleccionar Cliente (Sourcing / CRM)
                     </label>
                     <select
                       value={selectedClientKey}
                       onChange={e => handleSelectClientKey(e.target.value)}
                       className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs"
                     >
-                      <option value="">— Selecionar cliente registado ou preencher manualmente —</option>
+                      <option value="">— Seleccionar cliente registado ou preencher manualmente —</option>
                       {unifiedClients.map(c => (
                         <option key={c.key} value={c.key}>
                           {c.label}
@@ -1057,7 +1075,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
                       </div>
                     ) : (
                       <div className="w-full px-3 py-2 rounded-lg bg-slate-100 border border-slate-200 text-slate-500 text-[11px]">
-                        Selecione um cliente com etiqueta [CRM] para associar ao histórico do CRM.
+                        Seleccione um cliente com etiqueta [CRM] para associar ao histórico do CRM.
                       </div>
                     )}
                   </div>
@@ -1143,7 +1161,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
                       onChange={e => setSelectedCatalogProductId(e.target.value)}
                       className="px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs max-w-xs"
                     >
-                      <option value="">Selecionar produto do catálogo...</option>
+                      <option value="">Seleccionar produto do catálogo...</option>
                       {products.map(p => (
                         <option key={p.id} value={p.id}>
                           {p.namePt} {p.hsCode ? `(HS ${p.hsCode})` : ''}
@@ -1543,7 +1561,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
                       rows={2}
                       value={form.notes}
                       onChange={e => setForm({ ...form, notes: e.target.value })}
-                      placeholder="Garantia, inspeção pré-embarque, embalagem personalizada..."
+                      placeholder="Garantia, inspecção pré-embarque, embalagem personalizada..."
                       className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs"
                     />
                   </div>
@@ -1668,6 +1686,15 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
             ? nextStatus => handleInlineStatusChange(previewProposal, nextStatus)
             : undefined
         }
+      />
+
+      {/* English Purchase Order (PO) Generator Modal for China Suppliers */}
+      <PurchaseOrderPdfModal
+        isOpen={Boolean(poProposal)}
+        onClose={() => setPoProposal(null)}
+        proposal={poProposal}
+        suppliers={suppliers}
+        contacts={contacts}
       />
     </div>
   );

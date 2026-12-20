@@ -975,7 +975,7 @@ export const PAUTA_MOCAMBIQUE: PautaItem[] = [
     icePerc: 0,
     ivaPerc: 16,
     unidadeFisica: 'kg',
-    notas: 'Cimento de construção civil (Proteção de indústria local: DA 20%).',
+    notas: 'Cimento de construção civil (Protecção de indústria local: DA 20%).',
     palavrasChave: ['cimento', 'cimento portland', 'sacos de cimento']
   },
   {
@@ -1994,7 +1994,7 @@ export function obterTaxasPauta(codigoOuDescricao: string): TaxasPautaResultado 
         encontrado: true,
         codigo: formattedCodigo,
         descricao: capObj.titulo,
-        categoria: `Seção ${capObj.seccao}: ${capObj.titulo}`,
+        categoria: `Secção ${capObj.seccao}: ${capObj.titulo}`,
         tipoBem: capObj.tipoBemPrincipal,
         direitosPerc: capObj.direitosPadrao,
         icePerc: capObj.icePadrao,

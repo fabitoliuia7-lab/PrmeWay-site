@@ -185,7 +185,7 @@ export function computeProcurementSchedule(project: ProcurementProject): Compute
       pertExpectedDays,
       pertStdDevDays,
       deadlineMissed: Boolean(st.deadlineMissed),
-      startDriverReason: driver?.primaryReason || 'Início do Projeto',
+      startDriverReason: driver?.primaryReason || 'Início do Projecto',
       effectiveKanbanStatus: orig ? deriveKanbanStatus(orig) : 'por_iniciar',
     };
   });

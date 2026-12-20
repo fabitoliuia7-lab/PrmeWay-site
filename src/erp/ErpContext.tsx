@@ -67,7 +67,7 @@ interface ErpContextValue {
   user: User | null;
   onExitErp: () => void;
   onOpenDebitNote?: (prefill?: DebitNotePrefill) => void;
-  onOpenSourcing?: (tab?: string) => void;
+  onOpenSourcing?: (tab?: string, projectId?: string) => void;
   onOpenProfile?: () => void;
   onLogout?: () => void;
   activeCompany: CompanyCode;
@@ -96,7 +96,7 @@ export const ErpProvider: React.FC<{
   initialRoute?: string;
   onExitErp: () => void;
   onOpenDebitNote?: (prefill?: DebitNotePrefill) => void;
-  onOpenSourcing?: (tab?: string) => void;
+  onOpenSourcing?: (tab?: string, projectId?: string) => void;
   onOpenProfile?: () => void;
   onLogout?: () => void;
   children: React.ReactNode;

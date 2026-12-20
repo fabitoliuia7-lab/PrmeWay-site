@@ -259,9 +259,9 @@ export default function ClientDetail({ id }: ClientDetailProps) {
       if (previewProposal?.id === saved.id) {
         setPreviewProposal(saved);
       }
-      toastSuccess(`Estado da proposta ${saved.proposalNumber} atualizado para ${PROPOSAL_STATUS_META[nextStatus].label}.`);
+      toastSuccess(`Estado da proposta ${saved.proposalNumber} actualizado para ${PROPOSAL_STATUS_META[nextStatus].label}.`);
     } catch {
-      toastError('Não foi possível atualizar o estado da proposta.');
+      toastError('Não foi possível actualizar o estado da proposta.');
     }
   };
 
@@ -394,7 +394,7 @@ export default function ClientDetail({ id }: ClientDetailProps) {
       }
     } catch (err) {
       logErpFirestoreError(err, isNew ? ErpOperationType.CREATE : ErpOperationType.UPDATE, `clients/${id}`);
-      setErrorMsg('Erro ao salvar cliente.');
+      setErrorMsg('Erro ao guardar cliente.');
     } finally {
       setSaving(false);
     }
@@ -411,7 +411,7 @@ export default function ClientDetail({ id }: ClientDetailProps) {
       navigate('/clients');
     } catch (err) {
       logErpFirestoreError(err, ErpOperationType.DELETE, `clients/${id}`);
-      setErrorMsg('Erro ao excluir cliente.');
+      setErrorMsg('Erro ao eliminar cliente.');
     }
   };
 
@@ -451,7 +451,7 @@ export default function ClientDetail({ id }: ClientDetailProps) {
                   ? 'bg-rose-600 text-white border-rose-600 hover:bg-rose-700'
                   : 'text-rose-600 hover:bg-rose-50 border-transparent hover:border-rose-100'
               }`}
-              title="Excluir Cliente"
+              title="Eliminar Cliente"
             >
               <Trash2 className="w-4 h-4" />
               {confirmDelete ? 'Confirmar Exclusão' : ''}
@@ -536,7 +536,7 @@ export default function ClientDetail({ id }: ClientDetailProps) {
           </div>
 
           <div className="col-span-2 md:col-span-1">
-            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Setor</label>
+            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Sector</label>
             <input
               type="text"
               placeholder="Ex: Construção, Comércio"
@@ -554,12 +554,12 @@ export default function ClientDetail({ id }: ClientDetailProps) {
               className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-sm"
             >
               <option value="Novo">Novo (Lead)</option>
-              <option value="Em Contato">Em Contato</option>
+              <option value="Em Contato">Em Contacto</option>
               <option value="Qualificado">Qualificado</option>
               <option value="Perdido">Perdido</option>
               <option value="Ganho">Ganho / Cliente</option>
-              <option value="Ativo">Ativo (Em operações)</option>
-              <option value="Inativo">Inativo</option>
+              <option value="Ativo">Activo (Em operações)</option>
+              <option value="Inativo">Inactivo</option>
             </select>
           </div>
         </div>
@@ -626,7 +626,7 @@ export default function ClientDetail({ id }: ClientDetailProps) {
                 <option value="">Sem vendedor atribuído (Direto / Empresa)</option>
                 {employees.map((emp) => (
                   <option key={emp.id} value={emp.id}>
-                    {emp.name} — {emp.department} ({emp.commissionRate}%){emp.status === 'Inativo' ? ' [Inativo]' : ''}
+                    {emp.name} — {emp.department} ({emp.commissionRate}%){emp.status === 'Inativo' ? ' [Inactivo]' : ''}
                   </option>
                 ))}
               </select>
@@ -634,7 +634,7 @@ export default function ClientDetail({ id }: ClientDetailProps) {
 
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                Vendedor Responsável (Carteira Atual)
+                Vendedor Responsável (Carteira Actual)
               </label>
               <select
                 value={formData.assignedEmployeeId}
@@ -652,7 +652,7 @@ export default function ClientDetail({ id }: ClientDetailProps) {
                 <option value="">Sem responsável atribuído</option>
                 {employees.map((emp) => (
                   <option key={emp.id} value={emp.id}>
-                    {emp.name} — {emp.department}{emp.status === 'Inativo' ? ' [Inativo]' : ''}
+                    {emp.name} — {emp.department}{emp.status === 'Inativo' ? ' [Inactivo]' : ''}
                   </option>
                 ))}
               </select>
@@ -667,7 +667,7 @@ export default function ClientDetail({ id }: ClientDetailProps) {
                 onChange={(e) => setFormData({ ...formData, acquisitionChannel: e.target.value })}
                 className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm"
               >
-                <option value="">Selecionar canal...</option>
+                <option value="">Seleccionar canal...</option>
                 {ACQUISITION_CHANNELS.map((ch) => (
                   <option key={ch} value={ch}>
                     {ch}
@@ -699,7 +699,7 @@ export default function ClientDetail({ id }: ClientDetailProps) {
             className="flex items-center gap-2 bg-[#16263c] text-white px-6 py-2.5 rounded-md font-semibold text-sm hover:bg-[#233856] transition-colors disabled:opacity-50 cursor-pointer"
           >
             <Save className="w-4 h-4" />
-            {saving ? 'SALVANDO...' : 'SALVAR CLIENTE'}
+            {saving ? 'A GUARDAR...' : 'GUARDAR CLIENTE'}
           </button>
         </div>
       </form>
@@ -988,7 +988,7 @@ export default function ClientDetail({ id }: ClientDetailProps) {
                 )}
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
-                Registo sincronizado com o módulo de Sourcing — alterações aqui atualizam automaticamente o cadastro de importadores.
+                Registo sincronizado com o módulo de Sourcing — alterações aqui actualizam automaticamente o registo de importadores.
               </p>
             </div>
             {onOpenSourcing && (

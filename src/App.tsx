@@ -48,7 +48,8 @@ import {
   Users,
   Landmark,
   Boxes,
-  MessageCircle
+  MessageCircle,
+  FolderKanban
 } from 'lucide-react';
 import { 
   ContentorItem, 
@@ -102,6 +103,9 @@ import { logoBase64 } from './logoBase64';
 import { SourcingModule } from './sourcing/SourcingModule';
 import { ErpModule } from './erp/ErpModule';
 import type { DebitNotePrefill } from './erp/ErpContext';
+import type { ProcurementProject } from './procurement/types';
+import { createProcurementProjectFromSimulation } from './procurement/templates';
+import { saveProcurementProjectToFirestore } from './procurement/storage';
 import { AuthModal, AuthTab } from './AuthModal';
 import { UserProfileModal } from './UserProfileModal';
 import { CorporateHeader } from './corporate/CorporateHeader';
@@ -461,6 +465,8 @@ function AppContent() {
   const [activeView, setActiveView] = useState<SiteView>(() => siteViewFromHash(window.location.hash));
   const [erpInitialRoute, setErpInitialRoute] = useState<string | undefined>(undefined);
   const [sourcingInitialTab, setSourcingInitialTab] = useState<string | undefined>(undefined);
+  const [sourcingInitialProjectId, setSourcingInitialProjectId] = useState<string | null>(null);
+  const [pendingSimulatorProject, setPendingSimulatorProject] = useState<ProcurementProject | null>(null);
 
   const scrollToView = (view: SiteView, section?: string) => {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -945,7 +951,7 @@ function AppContent() {
         updateData.history = [newHistoryEvent];
         await setDoc(docRef, updateData);
       }
-      toastSuccess("Rastreamento atualizado com sucesso!");
+      toastSuccess("Rastreio actualizado com sucesso!");
       setShowAdminTracking(false);
       setAdminTrackingCode('');
       setAdminTrackingLocation('');
@@ -955,7 +961,7 @@ function AppContent() {
       setAdminTrackingImage(null);
     } catch (e: any) {
       console.error(e);
-      toastError("Erro ao atualizar rastreamento: " + (e?.message || 'Verifique as permissões de admin.'));
+      toastError("Erro ao actualizar rastreio: " + (e?.message || 'Verifique as permissões de admin.'));
     } finally {
       setIsSavingTracking(false);
     }
@@ -990,7 +996,7 @@ function AppContent() {
       }
     } catch (error) {
       console.error("Erro ao buscar rastreamento:", error);
-      setTrackingError('Ocorreu um erro ao buscar o rastreamento.');
+      setTrackingError('Ocorreu um erro ao consultar o rastreio.');
     } finally {
       setIsTracking(false);
     }
@@ -1233,7 +1239,7 @@ function AppContent() {
       await setDoc(doc(db, 'settings', 'courses'), { lessons: updatedLessons });
       setLessons(updatedLessons);
       setShowAdminCourse(false);
-      toastSuccess('Cursos salvos com sucesso!');
+      toastSuccess('Cursos guardados com sucesso!');
     } catch(e) {
       if (e instanceof Error && (e.message.includes('client is offline') || e.message.includes('unavailable'))) {
          console.warn("Erro ao salvar cursos: Firestore is offline.");
@@ -1368,8 +1374,8 @@ function AppContent() {
     termos: {
       title: "Termos de Serviço",
       content: `Estes termos regem o uso dos serviços da PrimeWay Invest & Logística, SU, Lda. 
-      1. Âmbito: Atuamos como intermediários logísticos e consultores de importação.
-      2. Responsabilidade: A PrimeWay responsabiliza-se pela coordenação do transporte e despacho, conforme a Lei de Proteção de Dados (Lei 3/2017) e o Código Comercial de Moçambique.
+      1. Âmbito: Actuamos como intermediários logísticos e consultores de importação.
+      2. Responsabilidade: A PrimeWay responsabiliza-se pela coordenação do transporte e despacho, conforme a Lei de Protecção de Dados (Lei 3/2017) e o Código Comercial de Moçambique.
       3. Cotações: Os valores gerados no simulador são estimativas baseadas em dados fornecidos pelo cliente e podem variar conforme pesagem final e taxas alfandegárias em vigor (Pauta Aduaneira).
       4. Jurisdição: Qualquer litígio será dirimido nos tribunais da Cidade de Maputo, Moçambique.`
     },
@@ -1377,14 +1383,14 @@ function AppContent() {
       title: "Política de Privacidade",
       content: `A PrimeWay respeita a sua privacidade.
       1. Recolha de Dados: Recolhemos apenas os dados necessários para a execução dos serviços logísticos (NOME, NUIT, CONTACTO).
-      2. Proteção: Em conformidade com a Lei 3/2017 de Moçambique, garantimos que os seus dados não serão partilhados com terceiros para fins comerciais.
-      3. Direitos: O cliente tem o direito de solicitar a retificação ou eliminação dos seus dados dos nossos sistemas a qualquer momento.`
+      2. Protecção: Em conformidade com a Lei 3/2017 de Moçambique, garantimos que os seus dados não serão partilhados com terceiros para fins comerciais.
+      3. Direitos: O cliente tem o direito de solicitar a rectificação ou eliminação dos seus dados dos nossos sistemas a qualquer momento.`
     },
     compliance: {
       title: "Compliance Aduaneiro",
       content: `A PrimeWay opera em estrita conformidade com as normas da Autoridade Tributária de Moçambique.
-      1. Ética: Não facilitamos nem participamos em práticas de subfaturação ou contrabando.
-      2. Documentação: Todas as importações devem ser acompanhadas de faturas comerciais autênticas e documentos de transporte válidos.`
+      1. Ética: Não facilitamos nem participamos em práticas de subfacturação ou contrabando.
+      2. Documentação: Todas as importações devem ser acompanhadas de facturas comerciais autênticas e documentos de transporte válidos.`
     }
   };
 
@@ -2063,7 +2069,7 @@ function AppContent() {
   const limparTudo = async () => {
     const ok = await confirm({
       title: 'Limpar Simulação',
-      message: 'Deseja resetar todos os dados da cotação atual? Os valores preenchidos serão limpos.',
+      message: 'Deseja limpar todos os dados da cotação actual? Os valores preenchidos serão limpos.',
       confirmLabel: 'Resetar',
       tone: 'warning',
     });
@@ -2334,6 +2340,122 @@ function AppContent() {
     setShowDebitNoteModal(true);
   };
 
+  const handleCreateProcurementFromSimulator = async () => {
+    if (aliquotasContentorPendentes) {
+      toastWarning('Confirme as alíquotas em falta nos contentores antes de criar o projecto.');
+      return;
+    }
+
+    const cambio = Number(taxaCambio) || 64;
+    const isMzn = moeda === 'MZN';
+    const year = new Date().getFullYear();
+    const id = `PRJ-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    const code = `PW-PRJ-${year}-${String(Math.floor(100 + Math.random() * 899))}`;
+    const createdBy = user?.email || 'PrimeWay Admin';
+
+    let created: ProcurementProject;
+
+    if (calcMode === 'contentor') {
+      const firstC = contentoresList[0];
+      const descList = contentorResults.itemsCalculated
+        .map((c) => `${c.qty}x ${c.spec.nome}${c.item.descricaoCarga ? ` (${c.item.descricaoCarga})` : ''}`)
+        .join(', ');
+      const localClearanceMzn =
+        contentorResults.totalPortoTerminalMzn +
+        contentorResults.totalLinhaNavegacaoMzn +
+        contentorResults.totalTransporteInlandMzn +
+        contentorResults.totalLogisticaPrimewayMzn;
+
+      created = createProcurementProjectFromSimulation({
+        id,
+        code,
+        name: `Contentor FCL — ${firstC?.descricaoCarga || descList || 'Carga Geral'}`.slice(0, 260),
+        modality: 'maritimo_fcl',
+        clientName: nomeCliente || 'Cliente Contentor FCL',
+        loadingPort: firstC?.portoOrigem || 'China',
+        destinationPort: firstC?.portoDestino || 'Porto de Maputo',
+        exchangeRateUsdMzn: cambio,
+        fobUSD: contentorResults.totalFobUsd,
+        freightInsuranceUSD: contentorResults.totalFreteUsd + contentorResults.totalSeguroUsd,
+        customsTaxesUSD: contentorResults.totalAlfandegaMzn / cambio,
+        localClearanceUSD: localClearanceMzn / cambio,
+        serviceFeeUSD: contentorResults.totalHonorariosPrimewayMzn / cambio,
+        notes: `Gerado do Simulador FCL (${descList}). Volume: ${contentorResults.totalCbmOcupado.toFixed(2)} m³ · Peso: ${contentorResults.totalPesoKg.toFixed(0)} kg.`,
+        createdBy,
+      });
+    } else if (calcMode === 'veiculos') {
+      const firstV = veiculosList[0];
+      const descList = veiculoCalculatedList
+        .map((v) => `${v.qty}x ${v.item.descricao || 'Viatura'}`)
+        .join(', ');
+
+      created = createProcurementProjectFromSimulation({
+        id,
+        code,
+        name: `Importação Viatura — ${firstV?.descricao || descList || 'Veículo'}`.slice(0, 260),
+        modality: 'viatura',
+        clientName: nomeCliente || 'Cliente Viatura',
+        loadingPort: firstV?.portoOrigem || 'China / Japão',
+        destinationPort: firstV?.portoDestino || 'Porto de Maputo',
+        exchangeRateUsdMzn: cambio,
+        fobUSD: veiculoResults.fobUsd,
+        freightInsuranceUSD: veiculoResults.freteSeguroUsd,
+        customsTaxesUSD: veiculoResults.totalImpostosMzn / cambio,
+        localClearanceUSD:
+          (veiculoResults.totalDespesasLocaisPortuariasMzn +
+            veiculoResults.despachanteMzn +
+            veiculoResults.transporteInlandMzn) /
+          cambio,
+        serviceFeeUSD: veiculoResults.comissaoMzn / cambio,
+        notes: `Gerado do Simulador de Viaturas (${descList}).`,
+        createdBy,
+      });
+    } else {
+      const toUsd = (v: number) => (isMzn ? v / cambio : v);
+      const isAir = tipoTransporte === 'aereo';
+      const firstProd = produtos[0];
+      const descList = produtos
+        .slice(0, 4)
+        .map((p) => `${p.quantidade || 1}x ${p.descricao || 'Produto'}`)
+        .join(', ');
+
+      created = createProcurementProjectFromSimulation({
+        id,
+        code,
+        name: `${isAir ? 'Importação Aérea' : 'Grupagem Marítima'} — ${firstProd?.descricao || 'Mercadoria'}`.slice(
+          0,
+          260
+        ),
+        modality: isAir ? 'aereo' : 'grupagem_lcl',
+        clientName: nomeCliente || 'Cliente Simulador',
+        loadingPort: 'Guangzhou / Shenzhen, China',
+        destinationPort: isAir ? 'Aeroporto de Maputo' : 'Porto de Maputo',
+        exchangeRateUsdMzn: cambio,
+        fobUSD: toUsd(results.subtotalProdutos),
+        freightInsuranceUSD: toUsd(results.valorFreteInt),
+        customsTaxesUSD: toUsd(results.valorDespacho),
+        localClearanceUSD: toUsd(results.valorEnvioLocal),
+        serviceFeeUSD: toUsd(results.valorComissao),
+        notes: `Gerado do Simulador (${descList}). CBM: ${results.cbmTotal.toFixed(2)} m³ · Peso: ${results.pesoTotal.toFixed(1)} kg.`,
+        createdBy,
+      });
+    }
+
+    try {
+      if (isAdmin && user) {
+        await saveProcurementProjectToFirestore(created);
+      }
+      setPendingSimulatorProject(created);
+      setSourcingInitialTab('projetos');
+      setSourcingInitialProjectId(created.id);
+      toastSuccess(`Projecto de Procurement ${created.code} criado a partir da simulação!`);
+      navigateTo('sourcing');
+    } catch (err) {
+      console.error('Erro ao criar projecto a partir do simulador:', err);
+      toastError('Não foi possível guardar o projecto na nuvem. Verifique a sua sessão de administrador.');
+    }
+  };
+
   const saveDebitNoteRecord = async (): Promise<string | null> => {
     if (!user) {
       handleLogin();
@@ -2382,11 +2504,11 @@ function AppContent() {
       const wasEditing = Boolean(editingDebitId && isAdmin);
       await saveDebitNoteRecord();
       setDebitSaveStatus('saved');
-      setDebitSaveMessage(wasEditing ? 'Nota de débito atualizada no histórico!' : 'Nota de débito salva no histórico com sucesso!');
+      setDebitSaveMessage(wasEditing ? 'Nota de débito actualizada no histórico!' : 'Nota de débito guardada no histórico com sucesso!');
     } catch (saveError) {
       console.error("Error saving debit note to history:", saveError);
       setDebitSaveStatus('error');
-      setDebitSaveMessage('Não foi possível salvar a nota de débito. Verifique a sua ligação ou permissões.');
+      setDebitSaveMessage('Não foi possível guardar a nota de débito. Verifique a sua ligação ou permissões.');
     } finally {
       setIsSavingDebit(false);
     }
@@ -2530,11 +2652,11 @@ function AppContent() {
       }
 
       const clientNameFormatted = nomeCliente ? nomeCliente.trim().replace(/\s+/g, '_') : Date.now();
-      pdf.save(`Fatura_Proforma_PrimeWay_${clientNameFormatted}.pdf`);
-      toastSuccess('Fatura Proforma PDF gerada com sucesso.');
+      pdf.save(`Factura_Proforma_PrimeWay_${clientNameFormatted}.pdf`);
+      toastSuccess('Factura Proforma PDF gerada com sucesso.');
     } catch (error) {
       console.error("Erro ao gerar PDF:", error);
-      toastError("Ocorreu um erro ao gerar a fatura. Por favor, tente novamente.");
+      toastError("Ocorreu um erro ao gerar a factura. Por favor, tente novamente.");
     } finally {
       // Restore hidden class
       element.classList.add('hidden', 'pointer-events-none');
@@ -2559,7 +2681,7 @@ function AppContent() {
       {!isOnline && (
         <div className="bg-amber-500 text-slate-950 text-xs font-bold py-2.5 px-4 text-center sticky top-0 z-50 flex items-center justify-center gap-2 shadow-md">
           <WifiOff size={16} className="animate-pulse" />
-          <span>Modo Offline Ativo: Pode utilizar as calculadoras e ver conteúdos em cache. A sincronização em nuvem retomará assim que reconectar à internet.</span>
+          <span>Modo Offline Activo: Pode utilizar as calculadoras e ver conteúdos em cache. A sincronização em nuvem retomará assim que reconectar à internet.</span>
         </div>
       )}
 
@@ -2596,8 +2718,9 @@ function AppContent() {
           onExitErp={() => navigateTo('landing')}
           onOpenLogin={() => setIsAuthModalOpen(true)}
           onOpenDebitNote={(prefill) => preencherDebitNoteComCotacao(prefill)}
-          onOpenSourcing={(tab) => {
+          onOpenSourcing={(tab, projectId) => {
             setSourcingInitialTab(tab || 'dashboard');
+            setSourcingInitialProjectId(projectId || null);
             navigateTo('sourcing');
           }}
           onOpenProfile={() => setIsProfileModalOpen(true)}
@@ -2612,8 +2735,16 @@ function AppContent() {
           isAuthenticated={Boolean(user)}
           onOpenLogin={() => setIsAuthModalOpen(true)}
           initialTab={sourcingInitialTab}
+          initialProjectId={sourcingInitialProjectId}
+          onConsumeInitialProjectId={() => setSourcingInitialProjectId(null)}
+          pendingSimulatorProject={pendingSimulatorProject}
+          onConsumePendingSimulatorProject={() => setPendingSimulatorProject(null)}
           onOpenCrmClient={(crmClientId) => {
             setErpInitialRoute(crmClientId ? `/clients/${crmClientId}` : '/clients');
+            navigateTo('erp');
+          }}
+          onOpenErpSale={(saleId) => {
+            setErpInitialRoute(saleId ? `/sales/${saleId}` : '/sales');
             navigateTo('erp');
           }}
         />
@@ -2773,7 +2904,7 @@ function AppContent() {
 
                 <div className="flex flex-wrap items-center justify-between gap-4 mb-8 bg-slate-50 p-6 rounded-xl border border-slate-100">
                   <div>
-                    <h4 className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-1">Status Atual</h4>
+                    <h4 className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-1">Estado Actual</h4>
                     <p className="font-heading font-bold text-xl text-corp-blue flex items-center gap-2">
                       <Truck className="text-corp-blue-light shrink-0" size={24} /> {trackingResult.status}
                     </p>
@@ -2784,7 +2915,7 @@ function AppContent() {
                     )}
                   </div>
                   <div className="text-right">
-                    <h4 className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-1">Atualizado em</h4>
+                    <h4 className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-1">Actualizado em</h4>
                     <p className="font-bold text-slate-900">{trackingResult.date}</p>
                   </div>
                 </div>
@@ -3309,7 +3440,7 @@ function AppContent() {
                           <div className="flex-1 min-w-0 space-y-1">
                             <p className="text-xs font-bold text-slate-800 truncate">{currentVeiculo.descricao || 'Foto do Veículo'}</p>
                             <p className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
-                              <CheckCircle2 size={12} /> Foto anexada para Fatura Proforma
+                              <CheckCircle2 size={12} /> Foto anexada para Factura Proforma
                             </p>
                           </div>
                         </div>
@@ -3449,7 +3580,7 @@ function AppContent() {
                           className="input-modern !py-2.5 !px-3 text-xs"
                           placeholder="2250"
                         />
-                        <span className="text-[9px] text-slate-400 mt-1 block">Inspeção não-intrusiva / Scanner</span>
+                        <span className="text-[9px] text-slate-400 mt-1 block">Inspecção não-intrusiva / Scanner</span>
                       </div>
 
                       <div>
@@ -3486,7 +3617,7 @@ function AppContent() {
                       </div>
 
                       <div>
-                        <label className="label-corp">INATRO (Inspeção) (MZN)</label>
+                        <label className="label-corp">INATRO (Inspecção) (MZN)</label>
                         <input
                           type="number" step="any"
                           value={currentVeiculo.inatroMzn !== undefined ? currentVeiculo.inatroMzn : ''}
@@ -3906,7 +4037,7 @@ function AppContent() {
                       onChange={(e) => setDestinoRodoviario(e.target.value)}
                       className="input-modern font-semibold !py-2.5 !px-3 text-xs"
                     >
-                      <option value="">-- Selecione o destino --</option>
+                      <option value="">-- Seleccione o destino --</option>
                       <option value="maputo">Maputo/Matola (Base)</option>
                       <option value="xai_xai">Xai-Xai (~200km) - 3.00 MZN/kg</option>
                       <option value="maxixe_inhambane">Maxixe/Inhambane (~450km) - 5.50 MZN/kg</option>
@@ -4119,11 +4250,11 @@ function AppContent() {
                 
                 <div className="pt-6 border-t border-white/10 space-y-4">
                   <div className="flex justify-between items-center text-xs font-semibold uppercase tracking-widest">
-                    <span className="text-white/40">Volume Faturado</span>
+                    <span className="text-white/40">Volume Facturado</span>
                     <span className="text-corp-blue-light">{results.cbmFaturado.toFixed(3)} m³</span>
                   </div>
                   <div className="flex justify-between items-center text-xs font-semibold uppercase tracking-widest">
-                    <span className="text-white/40">Peso Faturado</span>
+                    <span className="text-white/40">Peso Facturado</span>
                     <span className="text-corp-blue-light">{results.pesoFaturado.toFixed(1)} kg</span>
                   </div>
                   <div className="pt-3 border-t border-white/10 space-y-2.5">
@@ -4178,7 +4309,7 @@ function AppContent() {
                     <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 flex items-center justify-between">
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1">
-                          <Check size={12} /> {activeCoupon.code} Ativo
+                          <Check size={12} /> {activeCoupon.code} Activo
                         </p>
                         <p className="text-[10px] text-white/60">
                           Desconto de {activeCoupon.type === 'percentage' ? `${activeCoupon.value}%` : `${moeda} ${formatoMoeda(activeCoupon.value)}`}
@@ -4252,7 +4383,7 @@ function AppContent() {
                     className="w-full btn-modern-primary !bg-corp-orange !text-white !shadow-none hover:!bg-corp-orange/90 disabled:opacity-50 !py-3 !px-4"
                   >
                     {isSaving ? <RotateCcw size={18} className="animate-spin" /> : <Save size={18} />} 
-                    Salvar
+                    Guardar
                   </button>
                   <button 
                     onClick={imprimirFatura} 
@@ -4264,10 +4395,17 @@ function AppContent() {
                     ) : (
                       <Printer size={18} />
                     )} 
-                    {isGeneratingPdf ? 'Gerando...' : 'Exportar Fatura Proforma'}
+                    {isGeneratingPdf ? 'A gerar...' : 'Exportar Factura Proforma'}
                   </button>
                   {isAdmin && (
                     <>
+                      <button 
+                        onClick={() => void handleCreateProcurementFromSimulator()}
+                        disabled={aliquotasContentorPendentes}
+                        className="w-full btn-modern-primary !bg-emerald-600 hover:!bg-emerald-700 !text-white !shadow-none disabled:opacity-50 transition-all !py-3 flex items-center justify-center gap-2 !px-4"
+                      >
+                        <FolderKanban size={18} /> Criar Projecto Procurement
+                      </button>
                       <button 
                         onClick={() => preencherDebitNoteComCotacao()}
                         className="w-full btn-modern-primary !bg-corp-blue/20 !text-white border border-white/30 hover:!bg-corp-blue/30 transition-all !py-3 flex items-center justify-center gap-2 !px-4 shadow-md"
@@ -4377,7 +4515,7 @@ function AppContent() {
                   IMPORTAÇÃO DA CHINA E ÁFRICA DO SUL
                 </h1>
                 <p className="text-slate-300 text-xs md:text-base pr-4 leading-relaxed font-semibold">
-                  Aprenda a importar com segurança e otimizar os seus embarques aduaneiros em Moçambique.
+                  Aprenda a importar com segurança e optimizar os seus embarques aduaneiros em Moçambique.
                 </p>
                 
                 {/* Statistics Tracker */}
@@ -4491,7 +4629,7 @@ function AppContent() {
                           <Edit size={14} className="text-corp-orange" /> Minhas Anotações
                         </h4>
                         <span className="text-[9px] md:text-[10px] uppercase font-bold text-slate-400 font-mono">
-                          Salvo no Navegador
+                          Guardado no Navegador
                         </span>
                       </div>
                       
@@ -4646,7 +4784,7 @@ function AppContent() {
             ) : (
               <div className="bg-white rounded-3xl p-12 text-center border border-slate-100 shadow-sm max-w-xl mx-auto space-y-4">
                 <PlayCircle className="w-12 h-12 text-slate-300 mx-auto" strokeWidth={1} />
-                <h4 className="font-bold text-slate-800 text-lg">Nenhuma aula cadastrada</h4>
+                <h4 className="font-bold text-slate-800 text-lg">Nenhuma aula registada</h4>
                 <p className="text-sm text-slate-500">
                   Volte mais tarde ou faça login como administrador para adicionar aulas.
                 </p>
@@ -4863,7 +5001,7 @@ function AppContent() {
                   className="w-full sm:w-auto px-6 py-2.5 rounded-lg bg-corp-blue text-white font-semibold hover:bg-[#1A284F] transition-colors text-sm shadow-md flex items-center justify-center gap-2 disabled:opacity-70 order-1 sm:order-2"
                 >
                   {isSavingCourse ? <PlayCircle className="animate-spin w-4 h-4" /> : <Save size={16} />}
-                  {"Salvar Cursos"}
+                  {"Guardar Cursos"}
                 </button>
               </div>
             </div>
@@ -5159,7 +5297,7 @@ function AppContent() {
                   <Shield size={24} className="text-corp-blue" />
                   <div>
                     <h3 className="font-heading font-bold text-lg text-slate-900">Admin Rastreio</h3>
-                    <p className="text-xs text-slate-500 font-semibold uppercase tracking-widest">Atualizar status da carga</p>
+                    <p className="text-xs text-slate-500 font-semibold uppercase tracking-widest">Actualizar estado da carga</p>
                   </div>
                 </div>
                 <button 
@@ -5178,7 +5316,7 @@ function AppContent() {
                     value={adminTrackingCode} 
                     onChange={(e) => setAdminTrackingCode(e.target.value)}
                     className="input-modern !py-2.5 !px-3 font-semibold"
-                    placeholder="Código exato"
+                    placeholder="Código exacto"
                   />
                 </div>
                 <div>
@@ -5259,7 +5397,7 @@ function AppContent() {
                     disabled={isSavingTracking}
                     className="btn-modern-primary flex-1 disabled:opacity-50"
                   >
-                    {isSavingTracking ? "Salvando..." : "Salvar Atualização"}
+                    {isSavingTracking ? "A guardar..." : "Guardar Actualização"}
                   </button>
                 </div>
               </div>
@@ -5288,7 +5426,7 @@ function AppContent() {
                   <FileText size={24} className="text-corp-blue" />
                   <div>
                     <h3 className="font-heading font-bold text-lg text-slate-900">Emitir Debit Note</h3>
-                    <p className="text-xs text-slate-500 font-semibold uppercase tracking-widest">Fatura de chegada de carga</p>
+                    <p className="text-xs text-slate-500 font-semibold uppercase tracking-widest">Factura de chegada de carga</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -5559,7 +5697,7 @@ function AppContent() {
                     </div>
                   </div>
                   <div className="col-span-2">
-                    <label className="label-corp">Tipo de Faturação</label>
+                    <label className="label-corp">Tipo de Facturação</label>
                     <div className="flex gap-4 mt-1">
                       <label className="flex items-center gap-2 cursor-pointer">
                         <input type="radio" value="NORMAL" checked={debitNoteForm.paymentType === 'NORMAL'} onChange={() => {
@@ -5714,7 +5852,7 @@ function AppContent() {
                     className="btn-modern-primary !bg-corp-orange hover:!bg-corp-orange/90 !text-white !shadow-none flex-1 disabled:opacity-50 flex items-center justify-center gap-2"
                   >
                     {isSavingDebit ? <RotateCcw size={18} className="animate-spin" /> : <Save size={18} />}
-                    <span>{isSavingDebit ? "Salvando..." : editingDebitId ? "Atualizar" : "Salvar"}</span>
+                    <span>{isSavingDebit ? "A guardar..." : editingDebitId ? "Actualizar" : "Guardar"}</span>
                   </button>
                   <button 
                     onClick={gerarDebitNotePDF}
@@ -5785,7 +5923,7 @@ function AppContent() {
                     />
                   </div>
                   <div>
-                    <label className="label-corp">Email de Contato</label>
+                    <label className="label-corp">Email de Contacto</label>
                     <input 
                       type="email" 
                       value={fraudData.email}
@@ -5963,7 +6101,7 @@ function AppContent() {
                   <h3 className="font-heading font-bold text-xl text-slate-900 uppercase tracking-tight">
                     Instalar PrimeWay App
                   </h3>
-                  <p className="text-xs text-slate-500 font-medium">Aplicativo Web Progressivo (PWA)</p>
+                  <p className="text-xs text-slate-500 font-medium">Aplicação Web Progressiva (PWA)</p>
                 </div>
               </div>
 
@@ -5971,12 +6109,12 @@ function AppContent() {
                 <div className="bg-blue-50/70 border border-blue-100 rounded-2xl p-4 space-y-2">
                   <h4 className="font-bold text-corp-blue text-xs uppercase tracking-wider flex items-center gap-2">
                     <Sparkles size={14} className="text-corp-orange" />
-                    Vantagens do Aplicativo
+                    Vantagens da Aplicação
                   </h4>
                   <ul className="text-xs text-slate-700 space-y-1.5 list-disc list-inside">
-                    <li>Acesso direto no seu telemóvel sem precisar abrir o navegador</li>
+                    <li>Acesso directo no seu telemóvel sem precisar abrir o navegador</li>
                     <li>Acesso offline básico para simulações e dados em cache</li>
-                    <li>Rastreamento de cargas e cálculos com máxima rapidez</li>
+                    <li>Rastreio de cargas e cálculos com máxima rapidez</li>
                     <li>Economia de dados móveis e carregamento instantâneo</li>
                   </ul>
                 </div>
@@ -5984,14 +6122,14 @@ function AppContent() {
                 {deferredPrompt ? (
                   <div className="pt-2 text-center space-y-3">
                     <p className="text-xs text-slate-600">
-                      O seu navegador suporta a instalação direta em 1 clique:
+                      O seu navegador suporta a instalação directa em 1 clique:
                     </p>
                     <button 
                       onClick={handleInstallClick}
                       className="w-full btn-modern-primary !py-3.5 flex items-center justify-center gap-2 text-sm"
                     >
                       <DownloadCloud size={18} />
-                      Instalar Aplicativo Agora
+                      Instalar Aplicação Agora
                     </button>
                   </div>
                 ) : isIOS ? (
@@ -6014,7 +6152,7 @@ function AppContent() {
                     </h4>
                     <div className="space-y-3 text-xs text-slate-600 font-medium">
                       <p>
-                        <strong>Android (Chrome / Samsung):</strong> Toque no menu do navegador (<span className="font-bold">⋮</span>) no canto superior e selecione <strong>"Instalar aplicativo"</strong> ou <strong>"Adicionar ao ecrã inicial"</strong>.
+                        <strong>Android (Chrome / Samsung):</strong> Toque no menu do navegador (<span className="font-bold">⋮</span>) no canto superior e seleccione <strong>"Instalar aplicação"</strong> ou <strong>"Adicionar ao ecrã inicial"</strong>.
                       </p>
                       <p>
                         <strong>Computador (Chrome / Edge):</strong> Clique no ícone de instalação (<DownloadCloud size={12} className="inline mx-1" />) no lado direito da barra de endereço ou no menu de configurações.
@@ -6086,7 +6224,7 @@ function AppContent() {
               )}
             </div>
             <div className="text-right">
-              <h2 className="font-heading font-bold text-2xl uppercase tracking-widest text-[#0f172a] mb-2">Fatura Proforma</h2>
+              <h2 className="font-heading font-bold text-2xl uppercase tracking-widest text-[#0f172a] mb-2">Factura Proforma</h2>
               <p className="text-sm font-semibold text-[#334155] mb-1">Data: {new Date().toLocaleDateString('pt-BR')}</p>
               <p className="text-xs text-[#94a3b8]">REF: PW-{quoteRefCode}</p>
             </div>
@@ -6149,7 +6287,7 @@ function AppContent() {
                       <p className="text-sm font-bold text-[#0f172a]">{v.item.portoDestino}</p>
                     </div>
                     <div className="bg-[#e0f2fe] p-4 rounded-xl border border-[#bae6fd]">
-                      <p className="text-[10px] font-bold text-[#0284c7] uppercase tracking-wider">Volume Faturado CBM</p>
+                      <p className="text-[10px] font-bold text-[#0284c7] uppercase tracking-wider">Volume Facturado CBM</p>
                       <p className="text-sm font-bold text-[#0369a1]">{v.cbmVeiculoTotal.toFixed(2)} m³</p>
                     </div>
                   </div>
@@ -6225,7 +6363,7 @@ function AppContent() {
                         <td className="py-3 px-6 text-right">${formatoMoeda(v.mcnetMzn / veiculoResults.cambio)} USD</td>
                       </tr>
                       <tr className="border-b border-[#f1f5f9]">
-                        <td className="py-3 px-6">08. Kudumba (Inspeção Não Intrusiva / Scanner)</td>
+                        <td className="py-3 px-6">08. Kudumba (Inspecção Não Intrusiva / Scanner)</td>
                         <td className="py-3 px-6 text-center text-xs">Scanner Portuário</td>
                         <td className="py-3 px-6 text-right">{formatoMoeda(v.kudumbaMzn)} MZN</td>
                         <td className="py-3 px-6 text-right">${formatoMoeda(v.kudumbaMzn / veiculoResults.cambio)} USD</td>
@@ -6250,7 +6388,7 @@ function AppContent() {
                         <td className="py-3 px-6 text-right">${formatoMoeda(v.agenteNavegacaoMzn / veiculoResults.cambio)} USD</td>
                       </tr>
                       <tr className="border-b border-[#f1f5f9]">
-                        <td className="py-3 px-6">10. INATRO (Inspeção, Vistoria & Homologação)</td>
+                        <td className="py-3 px-6">10. INATRO (Inspecção, Vistoria & Homologação)</td>
                         <td className="py-3 px-6 text-center text-xs">INATRO Oficial</td>
                         <td className="py-3 px-6 text-right">{formatoMoeda(v.inatroMzn)} MZN</td>
                         <td className="py-3 px-6 text-right">${formatoMoeda(v.inatroMzn / veiculoResults.cambio)} USD</td>
@@ -6361,7 +6499,7 @@ function AppContent() {
             <div className="bg-[#e0f2fe] rounded-xl p-6 border border-[#bae6fd]">
               {tipoTransporte === 'maritimo' ? (
                 <>
-                  <p className="text-[10px] font-bold text-[#0284c7] uppercase tracking-widest mb-2">Volume Faturado (Base de Cobrança)</p>
+                  <p className="text-[10px] font-bold text-[#0284c7] uppercase tracking-widest mb-2">Volume Facturado (Base de Cobrança)</p>
                   <p className="text-2xl font-bold text-[#0369a1]">
                     {results.cbmFaturado.toFixed(4)} m³
                   </p>
@@ -6391,7 +6529,7 @@ function AppContent() {
             <div className="bg-orange-50 border border-orange-200 p-6 rounded-xl mb-10">
               <p className="text-orange-800 font-bold text-lg mb-2">Aviso de Tarifa Base:</p>
               <p className="text-orange-700 text-sm">
-                Para qual cidade/província vai enviar a carga para calcular o custo estimado do frete? O cálculo exige a seleção de um destino na secção de Adunairo.
+                Para qual cidade/província vai enviar a carga para calcular o custo estimado do frete? O cálculo exige a selecção de um destino na secção Aduaneiro.
               </p>
             </div>
           )}

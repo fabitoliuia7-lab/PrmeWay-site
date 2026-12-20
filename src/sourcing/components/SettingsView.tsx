@@ -295,7 +295,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             onClick={async () => {
               const ok = await confirm({
                 title: 'Restaurar Dados de Exemplo',
-                message: 'Deseja restaurar os dados de demonstração de sourcing? Esta ação substitui os registos locais de exemplo.',
+                message: 'Deseja restaurar os dados de demonstração de sourcing? Esta acção substitui os registos locais de exemplo.',
                 confirmLabel: 'Restaurar',
                 tone: 'warning',
               });

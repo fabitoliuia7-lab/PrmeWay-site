@@ -223,7 +223,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
 
     onSaveSupplier(supplierToSave, updatedContacts);
     setIsModalOpen(false);
-    toastSuccess(editingSupplier ? `Fornecedor ${supplierToSave.id} atualizado.` : `Fornecedor ${supplierToSave.id} registado.`);
+    toastSuccess(editingSupplier ? `Fornecedor ${supplierToSave.id} actualizado.` : `Fornecedor ${supplierToSave.id} registado.`);
   };
 
   return (
@@ -300,7 +300,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
               className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white text-slate-700 focus:outline-none focus:border-corp-blue"
             >
               <option value="todos">Tipo (Todos)</option>
-              <option value="fabricante">Fabricante Direto</option>
+              <option value="fabricante">Fabricante Directo</option>
               <option value="trading_company">Trading Company</option>
               <option value="grossista">Grossista / Distribuidor</option>
               <option value="agente">Agente de Sourcing</option>
@@ -339,14 +339,14 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                 <th className="py-3 px-4">Tipo & Plataforma</th>
                 <th className="py-3 px-4">Confiança & Avaliação</th>
                 <th className="py-3 px-4">Contactos Chave</th>
-                <th className="py-3 px-4 text-right">Ações</th>
+                <th className="py-3 px-4 text-right">Acções</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {filteredSuppliers.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-400">
-                    Nenhum fornecedor encontrado com os filtros selecionados.
+                    Nenhum fornecedor encontrado com os filtros seleccionados.
                   </td>
                 </tr>
               ) : (
@@ -368,7 +368,10 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                               supplier.status === 'em_avaliacao' ? 'bg-amber-100 text-amber-700' :
                               'bg-red-100 text-red-700'
                             }`}>
-                              {supplier.status}
+                              {supplier.status === 'ativo' ? 'Activo' :
+                               supplier.status === 'inativo' ? 'Inactivo' :
+                               supplier.status === 'em_avaliacao' ? 'Em Avaliação' :
+                               supplier.status}
                             </span>
                           </div>
                           <div className="font-bold text-slate-900 text-sm">
@@ -492,11 +495,11 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                             )}
                           </div>
                         ) : (
-                          <span className="text-[11px] text-slate-400 italic">Nenhum contacto cadastrado</span>
+                          <span className="text-[11px] text-slate-400 italic">Nenhum contacto registado</span>
                         )}
                       </td>
 
-                      {/* Ações */}
+                      {/* Acções */}
                       <td className="py-3 px-4 align-top text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           <button
@@ -509,9 +512,9 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                           <button
                             onClick={async () => {
                               const ok = await confirm({
-                                title: 'Excluir Fornecedor',
-                                message: `Tem a certeza que deseja excluir o fornecedor ${supplier.id} (${supplier.companyName})?`,
-                                confirmLabel: 'Excluir',
+                                title: 'Eliminar Fornecedor',
+                                message: `Tem a certeza que deseja eliminar o fornecedor ${supplier.id} (${supplier.companyName})?`,
+                                confirmLabel: 'Eliminar',
                                 tone: 'danger',
                               });
                               if (ok) {
@@ -673,7 +676,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                       onChange={e => setFormData({ ...formData, supplierType: e.target.value as SupplierType })}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-corp-blue bg-white"
                     >
-                      <option value="fabricante">Fabricante Direto</option>
+                      <option value="fabricante">Fabricante Directo</option>
                       <option value="trading_company">Trading Company</option>
                       <option value="grossista">Grossista</option>
                       <option value="agente">Agente de Sourcing</option>
@@ -870,7 +873,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                 <div className="space-y-2">
                   {supplierContacts.length === 0 ? (
                     <p className="text-xs text-slate-400 italic py-2">
-                      Nenhum contacto cadastrado ainda. Clique em "Adicionar Contacto" para incluir representantes de vendas.
+                      Nenhum contacto registado ainda. Clique em "Adicionar Contacto" para incluir representantes de vendas.
                     </p>
                   ) : (
                     supplierContacts.map(c => (
@@ -919,7 +922,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   type="submit"
                   className="btn-modern-primary !py-2.5 px-6 text-xs font-bold uppercase tracking-wider cursor-pointer"
                 >
-                  {editingSupplier ? 'Atualizar Fornecedor' : 'Guardar Fornecedor'}
+                  {editingSupplier ? 'Actualizar Fornecedor' : 'Guardar Fornecedor'}
                 </button>
               </div>
             </form>

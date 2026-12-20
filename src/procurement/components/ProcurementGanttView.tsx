@@ -4,7 +4,6 @@ import {
   ChevronRight,
   Flag,
   Plus,
-  Download,
   Lock,
   Sparkles,
   Trash2,
@@ -30,7 +29,6 @@ interface ProcurementGanttViewProps {
   onChangeProject: (next: ProcurementProject) => void;
   onLockBaseline: () => void;
   onApplyPert: () => void;
-  onExportXml: () => void;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -55,7 +53,6 @@ export const ProcurementGanttView: React.FC<ProcurementGanttViewProps> = ({
   onChangeProject,
   onLockBaseline,
   onApplyPert,
-  onExportXml,
 }) => {
   const { project, tasks, links, scheduleErrors, pertSummary } = computed;
   const [collapsedPhases, setCollapsedPhases] = useState<Record<number, boolean>>({});
@@ -337,7 +334,7 @@ export const ProcurementGanttView: React.FC<ProcurementGanttViewProps> = ({
             title="Fixa as datas e custos atuais como Baseline 0 de referência"
           >
             <Lock size={13} />
-            <span>{project.baselineLockedAt ? 'Atualizar Baseline 0' : 'Fixar Baseline 0'}</span>
+            <span>{project.baselineLockedAt ? 'Actualizar Baseline 0' : 'Fixar Baseline 0'}</span>
           </button>
         </div>
 
@@ -378,16 +375,6 @@ export const ProcurementGanttView: React.FC<ProcurementGanttViewProps> = ({
               </button>
             ))}
           </div>
-
-          <button
-            type="button"
-            onClick={onExportXml}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-            title="Exportar cronograma compatível com Microsoft Project (MSPDI XML)"
-          >
-            <Download size={13} />
-            <span>Exportar XML</span>
-          </button>
         </div>
       </div>
 
@@ -404,7 +391,7 @@ export const ProcurementGanttView: React.FC<ProcurementGanttViewProps> = ({
               required
               value={newTaskName}
               onChange={(e) => setNewTaskName(e.target.value)}
-              placeholder="Ex.: Inspeção Intertek / Aprovação Banco"
+              placeholder="Ex.: Inspecção Intertek / Aprovação Banco"
               className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-[#3e83b8]"
             />
           </div>
@@ -1093,7 +1080,7 @@ const TaskInspectorPanel: React.FC<TaskInspectorProps> = ({
 
         <div className="flex flex-wrap items-center gap-2 mb-3">
           {incomingLinks.length === 0 ? (
-            <span className="text-xs text-slate-400">Nenhuma predecessora definida (inicia com o projeto).</span>
+            <span className="text-xs text-slate-400">Nenhuma predecessora definida (inicia com o projecto).</span>
           ) : (
             incomingLinks.map((lnk) => {
               const pred = allTasks.find((t) => t.uid === lnk.predUid);
@@ -1127,7 +1114,7 @@ const TaskInspectorPanel: React.FC<TaskInspectorProps> = ({
             onChange={(e) => setPredUid(e.target.value)}
             className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white min-w-[220px]"
           >
-            <option value="">Selecionar predecessora...</option>
+            <option value="">Seleccionar predecessora...</option>
             {allTasks
               .filter((t) => t.uid !== task.uid)
               .map((t) => (

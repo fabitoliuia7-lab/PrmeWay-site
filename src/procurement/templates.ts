@@ -69,7 +69,7 @@ function buildStandardDocuments(modality: ProcurementModality): ProcurementDocum
   return [
     {
       id: 'DOC-PI',
-      name: 'Fatura Proforma (PI) Assinada pelo Fornecedor',
+      name: 'Factura Proforma (PI) Assinada pelo Fornecedor',
       phase: 'comercial_pagamento',
       required: true,
       status: 'pendente',
@@ -83,14 +83,14 @@ function buildStandardDocuments(modality: ProcurementModality): ProcurementDocum
     },
     {
       id: 'DOC-QC',
-      name: 'Relatório de Inspeção Pré-Embarque (QC & Fotos/Vídeos)',
+      name: 'Relatório de Inspecção Pré-Embarque (QC & Fotos/Vídeos)',
       phase: 'producao_inspecao',
       required: true,
       status: 'pendente',
     },
     {
       id: 'DOC-CI',
-      name: 'Commercial Invoice (Fatura Comercial Definitiva)',
+      name: 'Commercial Invoice (Factura Comercial Definitiva)',
       phase: 'embarque_transito',
       required: true,
       status: 'pendente',
@@ -111,7 +111,7 @@ function buildStandardDocuments(modality: ProcurementModality): ProcurementDocum
     },
     {
       id: 'DOC-CO',
-      name: isVehicle ? 'Certificado de Inspeção JEVIC / Export Certificate' : 'Certificado de Origem / Inspeção (Intertek / CO)',
+      name: isVehicle ? 'Certificado de Inspecção JEVIC / Export Certificate' : 'Certificado de Origem / Inspecção (Intertek / CO)',
       phase: 'embarque_transito',
       required: isVehicle,
       status: 'pendente',
@@ -178,7 +178,7 @@ export function buildTemplateSchedule(
     {
       uid: 101,
       id: 2,
-      name: 'Aprovação da Proposta & Emissão da Fatura Proforma (PI)',
+      name: 'Aprovação da Proposta & Emissão da Factura Proforma (PI)',
       outlineLevel: 2,
       parentUid: 100,
       phase: 'comercial_pagamento',
@@ -216,7 +216,7 @@ export function buildTemplateSchedule(
     {
       uid: 200,
       id: 4,
-      name: isVehicle ? '2. Compra, Inspeção & Documentação Origem' : '2. Produção em Fábrica & Controlo de Qualidade (QC)',
+      name: isVehicle ? '2. Compra, Inspecção & Documentação Origem' : '2. Produção em Fábrica & Controlo de Qualidade (QC)',
       outlineLevel: 1,
       parentUid: null,
       phase: 'producao_inspecao',
@@ -229,7 +229,7 @@ export function buildTemplateSchedule(
     {
       uid: 201,
       id: 5,
-      name: isVehicle ? 'Aquisição, Inspeção JEVIC & Export Certificate' : 'Produção e Embalagem de Exportação na Fábrica',
+      name: isVehicle ? 'Aquisição, Inspecção JEVIC & Export Certificate' : 'Produção e Embalagem de Exportação na Fábrica',
       outlineLevel: 2,
       parentUid: 200,
       phase: 'producao_inspecao',
@@ -247,7 +247,7 @@ export function buildTemplateSchedule(
     {
       uid: 202,
       id: 6,
-      name: 'Inspeção Pré-Embarque (QC), Fotos & Conferência de CBM/Peso',
+      name: 'Inspecção Pré-Embarque (QC), Fotos & Conferência de CBM/Peso',
       outlineLevel: 2,
       parentUid: 200,
       phase: 'producao_inspecao',
@@ -450,7 +450,7 @@ export function buildTemplateSchedule(
       pertPessDays: 0,
       percentComplete: 0,
       isMilestone: true,
-      owner: 'Direção Financeira',
+      owner: 'Direcção Financeira',
       calUid: 'cal-china-mz',
       plannedCostUSD: 0,
       actualCostUSD: 0,
@@ -604,7 +604,7 @@ export function createProcurementProjectFromProposal(params: {
     tasks,
     links,
     documents,
-    notes: `Projeto gerado a partir da Proposta Comercial ${proposal.proposalNumber} (${proposal.items.length} ${proposal.items.length === 1 ? 'item' : 'itens'}, ${proposal.totalCbm?.toFixed(2) || '0'} m³).`,
+    notes: `Projecto gerado a partir da Proposta Comercial ${proposal.proposalNumber} (${proposal.items.length} ${proposal.items.length === 1 ? 'item' : 'itens'}, ${proposal.totalCbm?.toFixed(2) || '0'} m³).`,
     createdBy: params.createdBy || proposal.createdBy || 'PrimeWay Admin',
     createdAt: now,
     updatedAt: now,
@@ -612,3 +612,58 @@ export function createProcurementProjectFromProposal(params: {
 
   return lockProjectBaseline(draft);
 }
+
+export function createProcurementProjectFromSimulation(params: {
+  id: string;
+  code: string;
+  name: string;
+  modality: ProcurementModality;
+  clientName: string;
+  loadingPort?: string;
+  destinationPort?: string;
+  exchangeRateUsdMzn: number;
+  fobUSD: number;
+  freightInsuranceUSD: number;
+  customsTaxesUSD: number;
+  localClearanceUSD: number;
+  serviceFeeUSD: number;
+  notes?: string;
+  createdBy?: string;
+}): ProcurementProject {
+  const startDate = new Date().toISOString().slice(0, 10);
+  const target = new Date();
+  const defaultDays =
+    params.modality === 'aereo'
+      ? 22
+      : params.modality === 'maritimo_fcl'
+        ? 72
+        : params.modality === 'viatura'
+          ? 68
+          : 62;
+  target.setDate(target.getDate() + defaultDays);
+
+  return createProcurementProjectFromTemplate({
+    id: params.id,
+    code: params.code,
+    name: params.name,
+    modality: params.modality,
+    clientName: params.clientName || 'Cliente Simulador',
+    clientCompany: params.clientName || 'Cliente Simulador',
+    incoterm: 'CIF',
+    loadingPort: params.loadingPort || 'China',
+    destinationPort: params.destinationPort || 'Porto de Maputo',
+    exchangeRateUsdMzn: params.exchangeRateUsdMzn || 64,
+    startDate,
+    targetDeliveryDate: target.toISOString().slice(0, 10),
+    budget: {
+      fobUSD: Math.max(0, Number(params.fobUSD) || 0),
+      freightInsuranceUSD: Math.max(0, Number(params.freightInsuranceUSD) || 0),
+      customsTaxesUSD: Math.max(0, Number(params.customsTaxesUSD) || 0),
+      localClearanceUSD: Math.max(0, Number(params.localClearanceUSD) || 0),
+      serviceFeeUSD: Math.max(0, Number(params.serviceFeeUSD) || 0),
+    },
+    notes: params.notes || 'Projecto criado directamente a partir do Simulador de Importação PrimeWay.',
+    createdBy: params.createdBy || 'PrimeWay Admin',
+  });
+}
+

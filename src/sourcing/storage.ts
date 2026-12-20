@@ -475,7 +475,7 @@ export const INITIAL_RELATIONS: ProductSupplierRelation[] = [
     sampleAvailable: true,
     sampleCost: 50.00,
     priceDate: '2026-02-19',
-    infoSource: 'Negociação direta WeChat',
+    infoSource: 'Negociação directa WeChat',
     notes: 'Opção de gravação do logotipo da empresa compradora no encosto a partir de 200 peças sem custo adicional.'
   },
   {
@@ -522,7 +522,7 @@ export const INITIAL_CLIENTS: SourcingClient[] = [
     email: 'fatima@solenergiamoz.com',
     city: 'Matola',
     address: 'Zona Industrial da Matola, Parcela 8B',
-    notes: 'Projetos rurais de eletrificação com energia solar. Demanda por painéis de 550W e baterias de lítio.',
+    notes: 'Projectos rurais de electrificação com energia solar. Procura de painéis de 550W e baterias de lítio.',
     createdAt: '2026-02-01T10:30:00Z'
   },
   {

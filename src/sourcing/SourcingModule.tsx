@@ -103,7 +103,12 @@ export interface SourcingModuleProps {
   isAuthenticated?: boolean;
   onOpenLogin?: () => void;
   onOpenCrmClient?: (crmClientId?: string) => void;
+  onOpenErpSale?: (saleId?: string) => void;
   initialTab?: string;
+  initialProjectId?: string | null;
+  onConsumeInitialProjectId?: () => void;
+  pendingSimulatorProject?: ProcurementProject | null;
+  onConsumePendingSimulatorProject?: () => void;
 }
 
 export const SourcingModule: React.FC<SourcingModuleProps> = ({
@@ -114,7 +119,12 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
   isAuthenticated = false,
   onOpenLogin,
   onOpenCrmClient,
-  initialTab
+  onOpenErpSale,
+  initialTab,
+  initialProjectId,
+  onConsumeInitialProjectId,
+  pendingSimulatorProject,
+  onConsumePendingSimulatorProject,
 }) => {
   // Navigation
   const [activeTab, setActiveTab] = useState<string>(initialTab || 'dashboard');
@@ -143,7 +153,29 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
   );
   const procurementProjectsRef = useRef(procurementProjects);
   procurementProjectsRef.current = procurementProjects;
-  const [initialProjectIdToOpen, setInitialProjectIdToOpen] = useState<string | null>(null);
+  const [initialProjectIdToOpen, setInitialProjectIdToOpen] = useState<string | null>(
+    initialProjectId || null
+  );
+
+  useEffect(() => {
+    if (initialProjectId) {
+      setInitialProjectIdToOpen(initialProjectId);
+      setActiveTab('projetos');
+      onConsumeInitialProjectId?.();
+    }
+  }, [initialProjectId, onConsumeInitialProjectId]);
+
+  useEffect(() => {
+    if (pendingSimulatorProject) {
+      setProcurementProjects((prev) => {
+        const exists = prev.some((p) => p.id === pendingSimulatorProject.id);
+        return exists ? prev : [pendingSimulatorProject, ...prev];
+      });
+      setInitialProjectIdToOpen(pendingSimulatorProject.id);
+      setActiveTab('projetos');
+      onConsumePendingSimulatorProject?.();
+    }
+  }, [pendingSimulatorProject, onConsumePendingSimulatorProject]);
 
   const [cloudStatus, setCloudStatus] = useState<'idle' | 'loading' | 'saving' | 'synced' | 'error'>('idle');
   const [cloudError, setCloudError] = useState<string | null>(null);
@@ -539,7 +571,7 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
       setCrmSyncMessage(
         result.createdInCrm
           ? `Cliente ${result.sourcingClient.company} guardado e criado automaticamente no CRM.`
-          : `Cliente ${result.sourcingClient.company} atualizado e sincronizado com o CRM.`
+          : `Cliente ${result.sourcingClient.company} actualizado e sincronizado com o CRM.`
       );
     });
   };
@@ -586,7 +618,7 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
       setCrmClients(synced.crmClients);
       if (synced.importedCount > 0 || synced.linkedCount > 0) {
         setCrmSyncMessage(
-          `Sincronização CRM concluída: ${synced.importedCount} importado(s) do CRM e ${synced.linkedCount} vínculo(s) atualizado(s).`
+          `Sincronização CRM concluída: ${synced.importedCount} importado(s) do CRM e ${synced.linkedCount} vínculo(s) actualizado(s).`
         );
       } else {
         setCrmSyncMessage(`Clientes já estão sincronizados com o CRM (${synced.crmClients.length} no CRM).`);
@@ -772,7 +804,7 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
     { id: 'cotacoes', label: 'Cotações', icon: FileText, count: data.quotes.length },
     { id: 'comparacao', label: 'Comparar', icon: Scale },
     { id: 'propostas', label: 'Propostas', icon: FileCheck2, count: (data.proposals || []).length },
-    { id: 'projetos', label: 'Projetos', icon: FolderKanban, count: procurementProjects.length },
+    { id: 'projetos', label: 'Projectos', icon: FolderKanban, count: procurementProjects.length },
     { id: 'documentos', label: 'Documentos', icon: FolderDown, count: data.documents.length },
     { id: 'clientes', label: 'Clientes', icon: Users, count: data.clients.length },
     { id: 'configuracoes', label: 'Definições', icon: SettingsIcon }
@@ -918,6 +950,7 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
             orders={data.orders}
             quotes={data.quotes}
             proposals={data.proposals}
+            procurementProjects={procurementProjects}
             clients={data.clients}
             onNavigateTab={(tab, orderId) => {
               if (tab === 'calculadora') {
@@ -926,6 +959,10 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
                 if (tab === 'comparacao') setCompareOrderId(orderId);
                 setActiveTab(tab);
               }
+            }}
+            onOpenProject={(projectId) => {
+              setInitialProjectIdToOpen(projectId);
+              setActiveTab('projetos');
             }}
             onOpenNewOrder={() => setActiveTab('pedidos')}
             onOpenNewSupplier={() => setActiveTab('fornecedores')}
@@ -1018,6 +1055,8 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
             relations={data.relations}
             clients={data.clients}
             crmClients={crmClients}
+            suppliers={data.suppliers}
+            contacts={data.contacts}
             settings={data.settings}
             onSaveProposal={handleSaveProposal}
             onDeleteProposal={handleDeleteProposal}
@@ -1035,9 +1074,11 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
             proposals={data.proposals || []}
             clients={data.clients}
             suppliers={data.suppliers}
+            contacts={data.contacts}
             defaultExchangeRate={data.settings.exchangeRates.USD_MZN || data.settings.exchangeRates.USD_TO_MZN || 64}
             initialProjectId={initialProjectIdToOpen}
             onConsumeInitialProjectId={() => setInitialProjectIdToOpen(null)}
+            onOpenErpSale={onOpenErpSale}
             onSaveProject={handleSaveProcurementProject}
             onDeleteProject={handleDeleteProcurementProject}
           />

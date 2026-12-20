@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { 
   Building2, 
   Package, 
@@ -7,7 +7,10 @@ import {
   ArrowUpRight, 
   Plus, 
   Send,
-  Edit3
+  Edit3,
+  FolderKanban,
+  AlertTriangle,
+  Calendar,
 } from 'lucide-react';
 import { 
   Supplier, 
@@ -17,6 +20,12 @@ import {
   SourcingClient,
   CommercialProposal 
 } from '../types';
+import {
+  MODALITY_META,
+  PROJECT_STATUS_META,
+  type ProcurementProject,
+} from '../../procurement/types';
+import { computeProcurementSchedule } from '../../procurement/schedulerBridge';
 
 interface DashboardViewProps {
   suppliers: Supplier[];
@@ -24,8 +33,10 @@ interface DashboardViewProps {
   orders: SourcingOrder[];
   quotes: Quotation[];
   proposals?: CommercialProposal[];
+  procurementProjects?: ProcurementProject[];
   clients: SourcingClient[];
   onNavigateTab: (tab: string, orderId?: string) => void;
+  onOpenProject?: (projectId: string) => void;
   onOpenNewOrder: () => void;
   onOpenNewSupplier: () => void;
   onOpenNewProduct: () => void;
@@ -38,8 +49,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   orders,
   quotes,
   proposals = [],
+  procurementProjects = [],
   clients,
   onNavigateTab,
+  onOpenProject,
   onOpenNewOrder,
   onOpenNewSupplier,
   onOpenNewProduct,
@@ -47,6 +60,55 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 }) => {
   const activeOrders = orders.filter(o => o.status !== 'concluido' && o.status !== 'cancelado');
   const approvedProposals = proposals.filter(p => p.status === 'aprovada').length;
+
+  const procurementSummary = useMemo(() => {
+    const computed = procurementProjects.map((p) => computeProcurementSchedule(p));
+    const active = computed.filter((c) => c.project.status !== 'concluido');
+    const atRisk = active.filter(
+      (c) => c.project.status === 'em_risco' || c.deadlineAtRisk || c.delayedDaysVsBaseline > 0
+    );
+
+    // Upcoming key tasks/milestones in the next 14 days
+    const now = Date.now();
+    const horizon = now + 14 * 24 * 60 * 60 * 1000;
+    const upcoming: {
+      projectId: string;
+      projectCode: string;
+      clientCompany: string;
+      taskName: string;
+      finishDate: string;
+      isCritical: boolean;
+      isMilestone: boolean;
+    }[] = [];
+
+    active.forEach((c) => {
+      c.tasks.forEach((t) => {
+        if (t.isSummary || t.percentComplete >= 100) return;
+        const ms = new Date(t.finishDate).getTime();
+        if (!Number.isNaN(ms) && ms >= now - 2 * 24 * 60 * 60 * 1000 && ms <= horizon) {
+          upcoming.push({
+            projectId: c.project.id,
+            projectCode: c.project.code,
+            clientCompany: c.project.clientCompany,
+            taskName: t.name,
+            finishDate: t.finishDate,
+            isCritical: t.isCritical,
+            isMilestone: Boolean(t.isMilestone),
+          });
+        }
+      });
+    });
+
+    upcoming.sort((a, b) => a.finishDate.localeCompare(b.finishDate));
+
+    return {
+      computed,
+      activeCount: active.length,
+      atRiskCount: atRisk.length,
+      topProjects: active.slice(0, 4),
+      upcoming: upcoming.slice(0, 5),
+    };
+  }, [procurementProjects]);
 
   return (
     <div className="space-y-8 animate-fadeIn">
@@ -74,7 +136,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         {/* Fornecedores */}
         <button
           type="button"
@@ -111,11 +173,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <button
           type="button"
           onClick={() => onNavigateTab('pedidos')}
-          aria-label={`Pedidos ativos: ${activeOrders.length}`}
+          aria-label={`Pedidos activos: ${activeOrders.length}`}
           className="text-left bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-md hover:border-corp-blue-light transition-all cursor-pointer group"
         >
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Pedidos ativos</span>
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Pedidos activos</span>
             <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center group-hover:scale-110 transition-transform">
               <ClipboardList size={20} />
             </div>
@@ -161,6 +223,172 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             )}
           </div>
         </button>
+
+        {/* Projectos de Procurement */}
+        <button
+          type="button"
+          onClick={() => onNavigateTab('projetos')}
+          aria-label={`Projectos de procurement activos: ${procurementSummary.activeCount}`}
+          className="text-left bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-md hover:border-[#16263c] transition-all cursor-pointer group"
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Projectos</span>
+            <div className="w-10 h-10 rounded-xl bg-slate-100 text-[#16263c] flex items-center justify-center group-hover:scale-110 transition-transform">
+              <FolderKanban size={20} />
+            </div>
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-3xl font-heading font-extrabold text-slate-900 tabular-nums">
+              {procurementSummary.activeCount}
+            </span>
+            {procurementSummary.atRiskCount > 0 && (
+              <span className="text-[11px] font-bold text-[#b94f22]">
+                ({procurementSummary.atRiskCount} risco)
+              </span>
+            )}
+          </div>
+        </button>
+      </div>
+
+      {/* Procurement Execution Radar (Active Projects & Upcoming Milestones) */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-heading font-bold text-base text-slate-900 tracking-tight flex items-center gap-2">
+              <FolderKanban size={18} className="text-[#b94f22]" />
+              Radar de Projectos de Procurement
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {procurementSummary.activeCount} activos · {procurementSummary.atRiskCount} em risco ou atraso vs. Baseline 0
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('projetos')}
+            className="text-xs font-bold text-[#16263c] hover:text-[#b94f22] inline-flex items-center gap-1 transition-colors cursor-pointer"
+          >
+            Abrir todos os projectos <ArrowUpRight size={14} />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Active Projects Progress List */}
+          <div className="lg:col-span-2 divide-y divide-slate-100">
+            {procurementSummary.topProjects.length === 0 ? (
+              <div className="py-8 text-center text-xs text-slate-500">
+                Nenhum projecto de procurement activo. Converta uma proposta ou crie a partir de um modelo FCL/LCL/Viatura.
+              </div>
+            ) : (
+              procurementSummary.topProjects.map((c) => {
+                const stMeta = PROJECT_STATUS_META[c.project.status] || PROJECT_STATUS_META.em_execucao;
+                const isRisk = c.project.status === 'em_risco' || c.deadlineAtRisk || c.delayedDaysVsBaseline > 0;
+                const etaStr = new Date(c.projectFinishDate).toLocaleDateString('pt-PT', {
+                  day: '2-digit',
+                  month: 'short',
+                });
+                return (
+                  <button
+                    key={c.project.id}
+                    type="button"
+                    onClick={() =>
+                      onOpenProject ? onOpenProject(c.project.id) : onNavigateTab('projetos')
+                    }
+                    className="w-full py-3 px-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50 rounded-xl transition-colors text-left cursor-pointer"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        <span className="font-mono font-bold text-[#16263c]">{c.project.code}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{MODALITY_META[c.project.modality]?.short}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className={isRisk ? 'text-[#b94f22] font-semibold' : 'text-slate-600'}>
+                          {isRisk
+                            ? c.delayedDaysVsBaseline > 0
+                              ? `+${c.delayedDaysVsBaseline}d atraso`
+                              : 'Prazo em risco'
+                            : stMeta.label}
+                        </span>
+                      </div>
+                      <div className="text-sm font-bold text-slate-900 truncate">{c.project.name}</div>
+                      <div className="text-[11px] text-slate-500 truncate">
+                        {c.project.clientCompany} · ETA CPM: {etaStr}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0 sm:w-44">
+                      <div className="flex-1">
+                        <div className="flex justify-between text-[11px] font-semibold text-slate-700 tabular-nums mb-1">
+                          <span>Avanço</span>
+                          <span>{c.overallProgressPct}%</span>
+                        </div>
+                        <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                          <div
+                            style={{ width: `${c.overallProgressPct}%` }}
+                            className={`h-full ${isRisk ? 'bg-[#b94f22]' : 'bg-[#3e83b8]'}`}
+                          />
+                        </div>
+                      </div>
+                      <ArrowUpRight size={15} className="text-slate-400 shrink-0" />
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          {/* Upcoming Milestones (Next 14 Days) */}
+          <div className="bg-slate-50/80 border border-slate-200/70 rounded-xl p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-[#16263c] flex items-center gap-1.5">
+                <Calendar size={14} className="text-[#3e83b8]" />
+                Marcos dos Próximos 14 Dias
+              </span>
+              <span className="text-[11px] font-mono text-slate-500 tabular-nums">
+                {procurementSummary.upcoming.length}
+              </span>
+            </div>
+
+            {procurementSummary.upcoming.length === 0 ? (
+              <p className="text-xs text-slate-500 py-4">
+                Sem marcos ou entregas críticas agendadas nos próximos 14 dias.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {procurementSummary.upcoming.map((item, idx) => (
+                  <button
+                    key={`${item.projectId}-${idx}`}
+                    type="button"
+                    onClick={() =>
+                      onOpenProject ? onOpenProject(item.projectId) : onNavigateTab('projetos')
+                    }
+                    className="w-full text-left p-2.5 bg-white border border-slate-200/80 hover:border-[#3e83b8] rounded-lg transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-mono font-semibold text-[#3e83b8]">{item.projectCode}</span>
+                      <span className="font-mono text-slate-600 tabular-nums">
+                        {new Date(item.finishDate).toLocaleDateString('pt-PT', {
+                          day: '2-digit',
+                          month: 'short',
+                        })}
+                      </span>
+                    </div>
+                    <div className="text-xs font-semibold text-slate-800 mt-0.5 line-clamp-1">
+                      {item.taskName}
+                    </div>
+                    <div className="text-[11px] text-slate-500 flex items-center gap-1.5 mt-0.5">
+                      <span className="truncate">{item.clientCompany}</span>
+                      {item.isCritical && (
+                        <span className="inline-flex items-center gap-0.5 text-[#b94f22] font-semibold shrink-0">
+                          · <AlertTriangle size={10} /> Crítico
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Grid: Pedidos Recentes & Produtos Populares */}

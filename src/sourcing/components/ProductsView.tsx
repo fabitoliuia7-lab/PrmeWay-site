@@ -472,7 +472,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       }
     } catch (err) {
       console.error('Erro ao processar imagem:', err);
-      toastError('Não foi possível carregar a imagem. Tente novamente com um arquivo JPG ou PNG.');
+      toastError('Não foi possível carregar a imagem. Tente novamente com um ficheiro JPG ou PNG.');
     } finally {
       setIsUploadingPhoto(false);
       if (fileInputRef.current) {
@@ -573,7 +573,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     }
 
     setIsProductModalOpen(false);
-    toastSuccess(editingProduct ? `Produto ${saved.id} atualizado com sucesso.` : `Produto ${saved.id} registado no catálogo.`);
+    toastSuccess(editingProduct ? `Produto ${saved.id} actualizado com sucesso.` : `Produto ${saved.id} registado no catálogo.`);
   };
 
   // Open Quick Price & MOQ Modal
@@ -663,7 +663,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
     setIsQuickPriceModalOpen(false);
     setQuickPriceProduct(null);
-    toastSuccess('Preço indicativo e MOQ atualizados.');
+    toastSuccess('Preço indicativo e MOQ actualizados.');
   };
 
   // Open Manage Suppliers Drawer for a Product
@@ -730,7 +730,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const handleSaveRelationSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedProductForSuppliers || !relationForm.supplierId) {
-      toastWarning('Selecione um fornecedor.');
+      toastWarning('Seleccione um fornecedor.');
       return;
     }
 
@@ -928,8 +928,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               aria-label="Estado do produto"
               className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white text-slate-700 focus:outline-none focus:border-corp-blue"
             >
-              <option value="todos">Status (Todos)</option>
-              <option value="ativo">Ativo</option>
+              <option value="todos">Estado (Todos)</option>
+              <option value="ativo">Activo</option>
               <option value="em_desenvolvimento">Em Pesquisa / Desenvolvimento</option>
               <option value="descontinuado">Descontinuado</option>
             </select>
@@ -937,7 +937,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         </div>
 
         <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
-          <span>A exibir <strong>{filteredProducts.length}</strong> de {products.length} produtos cadastrados</span>
+          <span>A exibir <strong>{filteredProducts.length}</strong> de {products.length} produtos registados</span>
           {(searchTerm || selectedCategory !== 'todas' || selectedStatus !== 'todos') && (
             <button
               onClick={() => {
@@ -957,7 +957,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {filteredProducts.length === 0 ? (
           <div className="col-span-full py-16 text-center bg-white rounded-2xl border border-slate-200 text-slate-400">
-            Nenhum produto encontrado com os filtros selecionados.
+            Nenhum produto encontrado com os filtros seleccionados.
           </div>
         ) : (
           filteredProducts.map(product => {
@@ -998,7 +998,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     )}
 
                     <span className="absolute top-3 left-3 text-[10px] font-bold uppercase px-2 py-0.5 bg-slate-900/80 text-white backdrop-blur-sm rounded-md">
-                      {product.status === 'ativo' ? 'Ativo' : product.status}
+                      {product.status === 'ativo' ? 'Activo' : product.status}
                     </span>
 
                     <div className="absolute top-3 right-3 flex items-center gap-1 z-10">
@@ -1012,9 +1012,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       <button
                         onClick={async () => {
                           const ok = await confirm({
-                            title: 'Excluir Produto',
+                            title: 'Eliminar Produto',
                             message: `Tem a certeza que deseja remover "${product.namePt}" (${product.id}) do catálogo de sourcing?`,
-                            confirmLabel: 'Excluir',
+                            confirmLabel: 'Eliminar',
                             tone: 'danger',
                           });
                           if (ok) {
@@ -1184,7 +1184,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   {editingProduct ? `Editar Produto (${productForm.id})` : 'Novo Produto no Catálogo'}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Cadastre o produto em 3 línguas com dimensões para apuramento automático de CBM e frete marítimo.
+                  Registe o produto em 3 línguas com dimensões para apuramento automático de CBM e frete marítimo.
                 </p>
               </div>
             </div>
@@ -1429,7 +1429,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       type="button"
                       onClick={handleLookupPautaRates}
                       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-slate-200 text-[#16263c] hover:border-slate-300 hover:bg-slate-50 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                      title="Consulta direta na base local da Pauta Aduaneira pelo Código HS ou Nome"
+                      title="Consulta directa na base local da Pauta Aduaneira pelo Código HS ou Nome"
                     >
                       <Search size={13} />
                       Consultar Pauta AT
@@ -1813,7 +1813,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       <div className="flex items-center gap-5">
                         <div className="text-right">
                           <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                            Carga Efetiva s/ CIF
+                            Carga Efectiva s/ CIF
                           </span>
                           <span className="font-mono tabular-nums text-base font-bold text-[#16263c]">
                             {effectiveRate.toFixed(2)}%
@@ -2134,7 +2134,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   type="submit"
                   className="btn-modern-primary !py-2.5 px-6 text-xs font-bold uppercase tracking-wider cursor-pointer"
                 >
-                  {editingProduct ? 'Atualizar Produto' : 'Guardar Produto'}
+                  {editingProduct ? 'Actualizar Produto' : 'Guardar Produto'}
                 </button>
               </div>
             </form>
@@ -2175,7 +2175,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
               {relations.filter(r => r.productId === selectedProductForSuppliers.id).length === 0 ? (
                 <p className="text-xs text-slate-400 italic py-2">
-                  Ainda não há nenhum fornecedor chinês vinculado a este produto. Preencha o formulário abaixo para cadastrar a cotação inicial.
+                  Ainda não há nenhum fornecedor chinês vinculado a este produto. Preencha o formulário abaixo para registar a cotação inicial.
                 </p>
               ) : (
                 <div className="space-y-3">
@@ -2293,7 +2293,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Selecionar Fornecedor Chinês *
+                    Seleccionar Fornecedor Chinês *
                   </label>
                   <select
                     required
@@ -2301,7 +2301,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     onChange={e => setRelationForm({ ...relationForm, supplierId: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:border-corp-blue"
                   >
-                    <option value="">Selecione...</option>
+                    <option value="">Seleccione...</option>
                     {suppliers.map(s => (
                       <option key={s.id} value={s.id}>
                         {s.id} - {s.companyName} ({s.city})
@@ -2474,7 +2474,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   type="submit"
                   className="btn-modern-primary !py-2 px-5 text-xs font-bold uppercase tracking-wider cursor-pointer"
                 >
-                  {editingRelationId ? 'Atualizar Cotação' : 'Salvar Associação'}
+                  {editingRelationId ? 'Actualizar Cotação' : 'Guardar Associação'}
                 </button>
               </div>
             </form>
@@ -2667,7 +2667,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   type="submit"
                   className="btn-modern-primary !py-2 px-5 text-xs font-bold uppercase tracking-wider cursor-pointer"
                 >
-                  Salvar Preço & MOQ
+                  Guardar Preço & MOQ
                 </button>
               </div>
             </form>

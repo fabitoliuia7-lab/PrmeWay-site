@@ -264,7 +264,7 @@ export default function EmployeesList() {
             Funcionários &amp; Equipa de Vendas
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Registo de vendedores e colaboradores com taxa de comissão sobre faturamento, meta mensal e bônus configurável.
+            Registo de vendedores e colaboradores com taxa de comissão sobre facturação, meta mensal e bónus configurável.
           </p>
         </div>
         <button
@@ -281,7 +281,7 @@ export default function EmployeesList() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-lg border border-[#dfe3e6] p-4 shadow-sm">
           <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
-            <span>Funcionários Ativos</span>
+            <span>Funcionários Activos</span>
             <UserCheck className="w-4 h-4 text-[#3e83b8]" />
           </div>
           <div className="mt-2 text-2xl font-heading font-bold text-[#16263c] tabular-nums">
@@ -350,19 +350,19 @@ export default function EmployeesList() {
               className="px-3 py-2 rounded-md border border-slate-200 bg-white text-xs text-slate-700"
             >
               <option value="Todos">Estado (Todos)</option>
-              <option value="Ativo">Ativo</option>
-              <option value="Inativo">Inativo</option>
+              <option value="Ativo">Activo</option>
+              <option value="Inativo">Inactivo</option>
             </select>
           </div>
         </div>
 
         {loading ? (
-          <div className="p-8 text-center text-slate-500 text-sm">Carregando equipa...</div>
+          <div className="p-8 text-center text-slate-500 text-sm">A carregar equipa...</div>
         ) : filtered.length === 0 ? (
           <div className="p-10 text-center space-y-2">
             <p className="text-sm font-semibold text-slate-700">Nenhum funcionário registado ainda.</p>
             <p className="text-xs text-slate-500">
-              Cadastre os seus vendedores para atribuir clientes no CRM, acompanhar comissões (%) e gerir bônus.
+              Registe os seus vendedores para atribuir clientes no CRM, acompanhar comissões (%) e gerir bónus.
             </p>
           </div>
         ) : (
@@ -374,10 +374,10 @@ export default function EmployeesList() {
                   <th className="px-5 py-3">Departamento / Cargo</th>
                   <th className="px-5 py-3 text-right">Comissão %</th>
                   <th className="px-5 py-3 text-right">Meta Mensal</th>
-                  <th className="px-5 py-3 text-right">Bônus Configurado</th>
+                  <th className="px-5 py-3 text-right">Bónus Configurado</th>
                   <th className="px-5 py-3 text-center">Clientes (Trouxe / Carteira)</th>
                   <th className="px-5 py-3 text-center">Estado</th>
-                  <th className="px-5 py-3 text-right">Ações</th>
+                  <th className="px-5 py-3 text-right">Acções</th>
                 </tr>
               </thead>
               <tbody className="text-sm divide-y divide-slate-100">
@@ -437,7 +437,7 @@ export default function EmployeesList() {
                               : 'bg-slate-100 text-slate-500'
                           }`}
                         >
-                          {emp.status}
+                          {emp.status === 'Ativo' ? 'Activo' : 'Inactivo'}
                         </span>
                       </td>
                       <td className="px-5 py-3.5 text-right">
@@ -502,7 +502,7 @@ export default function EmployeesList() {
 
             <div className="mb-5">
               <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#3e83b8]">
-                Cadastro de Equipa
+                Registo de Equipa
               </span>
               <h2 className="font-heading text-xl font-bold text-[#16263c]">
                 {editingEmployee ? 'Editar Funcionário' : 'Novo Funcionário / Vendedor'}
@@ -592,13 +592,13 @@ export default function EmployeesList() {
 
               <div className="p-4 rounded-lg bg-[#f7f7f3] border border-[#dfe3e6] space-y-3">
                 <div className="text-xs font-bold text-[#16263c] uppercase tracking-wider">
-                  Remuneração Variável (Comissão &amp; Bônus)
+                  Remuneração Variável (Comissão &amp; Bónus)
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Comissão (% Faturamento)
+                      Comissão (% Facturação)
                     </label>
                     <input
                       type="number"
@@ -627,7 +627,7 @@ export default function EmployeesList() {
 
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Bônus (MZN)
+                      Bónus (MZN)
                     </label>
                     <input
                       type="number"
@@ -643,13 +643,13 @@ export default function EmployeesList() {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                   <div className="sm:col-span-2">
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Critério / Observação do Bônus
+                      Critério / Observação do Bónus
                     </label>
                     <input
                       type="text"
                       value={formData.bonusRule}
                       onChange={(e) => setFormData({ ...formData, bonusRule: e.target.value })}
-                      placeholder="Ex: Bônus ao atingir 100% da meta mensal"
+                      placeholder="Ex: Bónus ao atingir 100% da meta mensal"
                       className="w-full px-3 py-2 bg-white border border-slate-200 rounded-md text-xs"
                     />
                   </div>
@@ -665,8 +665,8 @@ export default function EmployeesList() {
                       }
                       className="w-full px-3 py-2 bg-white border border-slate-200 rounded-md text-xs font-semibold"
                     >
-                      <option value="Ativo">Ativo</option>
-                      <option value="Inativo">Inativo</option>
+                      <option value="Ativo">Activo</option>
+                      <option value="Inativo">Inactivo</option>
                     </select>
                   </div>
                 </div>
@@ -686,7 +686,7 @@ export default function EmployeesList() {
                   className="inline-flex items-center gap-1.5 px-5 py-2 rounded-md bg-[#16263c] text-white hover:bg-[#233856] text-xs font-semibold uppercase tracking-wider disabled:opacity-50 cursor-pointer"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  {saving ? 'A guardar...' : editingEmployee ? 'Atualizar' : 'Guardar'}
+                  {saving ? 'A guardar...' : editingEmployee ? 'Actualizar' : 'Guardar'}
                 </button>
               </div>
             </form>

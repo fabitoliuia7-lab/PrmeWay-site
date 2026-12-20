@@ -290,7 +290,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                         type="button"
                         onClick={() => setConfirmDeleteId(order.id)}
                         className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg cursor-pointer"
-                        title="Excluir"
+                        title="Eliminar"
                       >
                         <Trash2 size={15} />
                       </button>
@@ -384,7 +384,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                   {editingOrder ? `Editar Pedido (${formData.id})` : 'Novo Pedido de Sourcing'}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Registe a solicitação do cliente em Moçambique para cotação direta na China.
+                  Registe a solicitação do cliente em Moçambique para cotação directa na China.
                 </p>
               </div>
             </div>
@@ -559,7 +559,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                   type="submit"
                   className="btn-modern-primary !py-2.5 px-6 text-xs font-bold uppercase tracking-wider cursor-pointer"
                 >
-                  {editingOrder ? 'Atualizar Pedido' : 'Registar Pedido'}
+                  {editingOrder ? 'Actualizar Pedido' : 'Registar Pedido'}
                 </button>
               </div>
             </form>

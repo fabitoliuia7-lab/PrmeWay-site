@@ -279,7 +279,7 @@ export default function SalesList() {
         </div>
         <div className="col-span-2 lg:col-span-1 bg-[#16263c] rounded-lg p-4 text-white">
           <div className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
-            Carteira Ativa (MZN)
+            Carteira Activa (MZN)
           </div>
           <div className="text-lg font-bold mt-1 truncate">
             MZN {kpis.totalMzn.toLocaleString('pt-MZ', { maximumFractionDigits: 0 })}

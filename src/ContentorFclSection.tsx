@@ -613,7 +613,7 @@ export const ContentorFclSection: React.FC<ContentorFclSectionProps> = ({
               className="input-modern"
               placeholder="4500"
             />
-            <span className="text-[10px] text-slate-400 mt-1 block">Lavagem e inspeção.</span>
+            <span className="text-[10px] text-slate-400 mt-1 block">Lavagem e inspecção.</span>
           </div>
 
           <div>

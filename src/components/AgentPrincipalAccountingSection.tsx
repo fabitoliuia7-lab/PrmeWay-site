@@ -644,7 +644,7 @@ export const AgentPrincipalAccountingSection: React.FC<AgentPrincipalAccountingS
           <div>
             <label
               className="label-corp"
-              title="Valor que efetivamente fica na empresa (base sobre a qual o imposto é deduzido em Modo Agente)"
+              title="Valor que efectivamente fica na empresa (base sobre a qual o imposto é deduzido em Modo Agente)"
             >
               Comissão da Empresa ({moeda})
             </label>
@@ -714,7 +714,7 @@ export const AgentPrincipalAccountingSection: React.FC<AgentPrincipalAccountingS
           </div>
 
           <div className="space-y-1.5">
-            <label className="label-corp !mb-0">Pagamentos Efetuados ({moeda})</label>
+            <label className="label-corp !mb-0">Pagamentos Efectuados ({moeda})</label>
             <input
               type="number"
               step="any"
@@ -948,7 +948,7 @@ export const AgentPrincipalAccountingSection: React.FC<AgentPrincipalAccountingS
               ? `Regra do Modo Agente: o imposto é deduzido exclusivamente sobre a Taxa de Comissão da empresa. A Taxa de Processamento / Câmbio (${moeda} ${formatoMoeda(summary.processingFee)}) corresponde a spread cambial de repasse e não sofre incidência fiscal nem entra como receita.`
               : principalTaxBase === 'gross_profit'
               ? 'Regra do Modo Principal (Lucro Bruto): imposto estimado sobre a margem bruta após dedução do CMV (incl. taxa de câmbio/spread).'
-              : 'Regra do Modo Principal (Receita Total): imposto aplicado sobre a faturação total cobrada ao cliente.'}
+              : 'Regra do Modo Principal (Receita Total): imposto aplicado sobre a facturação total cobrada ao cliente.'}
           </p>
         </div>
       </div>

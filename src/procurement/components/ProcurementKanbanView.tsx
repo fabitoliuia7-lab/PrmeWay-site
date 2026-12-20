@@ -23,13 +23,13 @@ const COLUMNS: { id: KanbanStatus; title: string; subtitle: string; headerAccent
   {
     id: 'em_execucao',
     title: 'Em Execução',
-    subtitle: 'Etapas ativas em fábrica, trânsito ou DU',
+    subtitle: 'Etapas activas em fábrica, trânsito ou DU',
     headerAccent: 'text-[#3e83b8]',
   },
   {
     id: 'bloqueado',
     title: 'Atenção / Bloqueado',
-    subtitle: 'Requer ação comercial, pagamento ou documento',
+    subtitle: 'Requer acção comercial, pagamento ou documento',
     headerAccent: 'text-[#b94f22]',
   },
   {
@@ -175,7 +175,7 @@ export const ProcurementKanbanView: React.FC<ProcurementKanbanViewProps> = ({
               <span>Concluído</span>
             </span>
           ) : (
-            <span className="text-[11px] font-semibold text-[#b94f22]">Ação pendente</span>
+            <span className="text-[11px] font-semibold text-[#b94f22]">Acção pendente</span>
           )}
 
           {nextAction && (

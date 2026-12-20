@@ -75,7 +75,7 @@ export default function Tasks() {
       setNewTask({ title: '', description: '', date: '', priority: 'Média' });
     } catch (err) {
       logErpFirestoreError(err, ErpOperationType.CREATE, 'tasks');
-      setErrorMsg('Erro ao salvar tarefa na agenda.');
+      setErrorMsg('Erro ao guardar tarefa na agenda.');
     }
   };
 
@@ -90,7 +90,7 @@ export default function Tasks() {
       });
     } catch (err) {
       logErpFirestoreError(err, ErpOperationType.UPDATE, `tasks/${task.id}`);
-      setErrorMsg('Erro ao atualizar estado da tarefa.');
+      setErrorMsg('Erro ao actualizar estado da tarefa.');
     }
   };
 
@@ -311,7 +311,7 @@ export default function Tasks() {
                     type="submit"
                     className="flex-1 px-4 py-2.5 bg-[#16263c] text-white rounded-md text-sm font-semibold hover:bg-[#233856] transition-colors shadow-sm cursor-pointer"
                   >
-                    Salvar na Agenda
+                    Guardar na Agenda
                   </button>
                 </div>
               </form>

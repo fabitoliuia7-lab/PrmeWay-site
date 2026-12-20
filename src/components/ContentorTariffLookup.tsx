@@ -161,7 +161,7 @@ export function ContentorTariffLookup({
         {phase === 'ready' && tariff && (
           <div className="space-y-1.5">
             <p className="text-slate-700 flex items-start gap-2"><CheckCircle2 size={15} aria-hidden="true" className="text-corp-blue shrink-0 mt-0.5" /><span><strong className="font-mono font-semibold">{formatHsCode(tariff.codigo)}</strong> · {tariff.descricao}</span></p>
-            <p className="text-[11px] text-slate-500">{tariff.source === 'api' ? 'Consulta à base pautal do servidor.' : 'Cópia da base pautal disponível; não é uma consulta em direto à AT.'} Confirme a classificação e eventuais exceções antes do despacho.</p>
+            <p className="text-[11px] text-slate-500">{tariff.source === 'api' ? 'Consulta à base pautal do servidor.' : 'Cópia da base pautal disponível; não é uma consulta em directo à AT.'} Confirme a classificação e eventuais excepções antes do despacho.</p>
             {tariff.iceRule && <p className="text-amber-800">ICE específico: {tariff.iceRule}. Confirme este cálculo nos detalhes; a regra não foi convertida numa percentagem.</p>}
             {missing && !tariff.iceRule && <p className="text-amber-800">Há alíquotas em branco na base. Confirme-as nos detalhes antes de exportar a proforma; não foram presumidas isenções nem taxas padrão.</p>}
           </div>

@@ -251,21 +251,21 @@ export default function Reports() {
       'Atribuição',
       'Base de Cálculo',
       'Clientes',
-      'Faturado (MZN)',
+      'Facturado (MZN)',
       'Recebido (MZN)',
       'Meta Mensal (MZN)',
       'Atingimento (%)',
       'Taxa Comissão (%)',
       'Comissão (MZN)',
-      'Bônus Aplicado (MZN)',
+      'Bónus Aplicado (MZN)',
       'Total a Pagar (MZN)',
     ];
     const rows = sellerPerformance.map((row) => [
       row.employee.name,
       row.employee.department,
       row.employee.role || '',
-      attributionMode === 'acquired' ? 'Quem Trouxe' : 'Carteira Atual',
-      commissionBasis === 'received' ? 'Recebido (Pago)' : 'Faturado',
+      attributionMode === 'acquired' ? 'Quem Trouxe' : 'Carteira Actual',
+      commissionBasis === 'received' ? 'Recebido (Pago)' : 'Facturado',
       row.clientsCount,
       row.billedMzn.toFixed(2),
       row.receivedMzn.toFixed(2),
@@ -291,7 +291,7 @@ export default function Reports() {
     }
     exportToCsv(
       `primeway-canais-aquisicao-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['Canal de Aquisição', 'Clientes', 'Faturado (MZN)', 'Recebido (MZN)'],
+      ['Canal de Aquisição', 'Clientes', 'Facturado (MZN)', 'Recebido (MZN)'],
       channelPerformance.map((ch) => [
         ch.channel,
         ch.clientsCount,
@@ -389,10 +389,10 @@ export default function Reports() {
           <div>
             <h2 className="font-heading text-sm font-bold text-[#16263c] uppercase tracking-wider flex items-center gap-2">
               <Award className="w-4 h-4 text-[#b94f22]" />
-              Comissões &amp; Bônus por Vendedor
+              Comissões &amp; Bónus por Vendedor
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Cálculo automático sobre % do faturamento dos clientes atribuídos + bônus configurável.
+              Cálculo automático sobre % da facturação dos clientes atribuídos + bónus configurável.
             </p>
           </div>
 
@@ -418,7 +418,7 @@ export default function Reports() {
                     : 'text-slate-600 hover:text-[#16263c]'
                 }`}
               >
-                Carteira Atual
+                Carteira Actual
               </button>
             </div>
 
@@ -432,7 +432,7 @@ export default function Reports() {
                     : 'text-slate-600 hover:text-[#16263c]'
                 }`}
               >
-                Base: Faturado
+                Base: Facturado
               </button>
               <button
                 type="button"
@@ -451,9 +451,9 @@ export default function Reports() {
 
         {sellerPerformance.length === 0 ? (
           <div className="p-8 text-center space-y-2">
-            <p className="text-sm font-semibold text-slate-700">Nenhum funcionário cadastrado ainda.</p>
+            <p className="text-sm font-semibold text-slate-700">Nenhum funcionário registado ainda.</p>
             <p className="text-xs text-slate-500">
-              Cadastre a sua equipa em <strong>Funcionários &amp; Equipa</strong> e associe os vendedores aos clientes no CRM para calcular comissões e bônus automaticamente.
+              Registe a sua equipa em <strong>Funcionários &amp; Equipa</strong> e associe os vendedores aos clientes no CRM para calcular comissões e bónus automaticamente.
             </p>
           </div>
         ) : (
@@ -463,11 +463,11 @@ export default function Reports() {
                 <tr className="text-[10px] uppercase text-slate-400 font-bold bg-slate-50 border-b border-slate-100">
                   <th className="px-5 py-3">Vendedor</th>
                   <th className="px-4 py-3 text-center">Clientes</th>
-                  <th className="px-4 py-3 text-right">Faturado (MZN)</th>
+                  <th className="px-4 py-3 text-right">Facturado (MZN)</th>
                   <th className="px-4 py-3 text-right">Recebido (MZN)</th>
                   <th className="px-4 py-3 text-center">Meta</th>
                   <th className="px-4 py-3 text-right">Comissão (%)</th>
-                  <th className="px-4 py-3 text-center">Bônus</th>
+                  <th className="px-4 py-3 text-center">Bónus</th>
                   <th className="px-5 py-3 text-right">Total a Pagar</th>
                 </tr>
               </thead>
@@ -532,7 +532,7 @@ export default function Reports() {
                               ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                               : 'bg-slate-100 text-slate-500 border border-slate-200 hover:bg-slate-200'
                           }`}
-                          title={row.employee.bonusRule || 'Clique para incluir ou remover bônus'}
+                          title={row.employee.bonusRule || 'Clique para incluir ou remover bónus'}
                         >
                           {row.includeBonus && <CheckCircle2 className="w-3 h-3" />}
                           {formatMzn(row.employee.bonusAmount)}
@@ -550,7 +550,7 @@ export default function Reports() {
               <tfoot>
                 <tr className="bg-slate-50 border-t border-slate-200 text-xs font-bold">
                   <td colSpan={7} className="px-5 py-3 text-right text-slate-600 uppercase tracking-wider">
-                    Total Previsto (Comissões + Bônus):
+                    Total Previsto (Comissões + Bónus):
                   </td>
                   <td className="px-5 py-3 text-right font-mono font-extrabold text-[#16263c] tabular-nums">
                     {formatMzn(totalPayoutAllSellers)}
@@ -570,7 +570,7 @@ export default function Reports() {
             Clientes por Canal de Aquisição
           </h2>
           <p className="text-[11px] text-slate-500 mb-5">
-            Distribuição dos clientes cadastrados no CRM por origem comercial.
+            Distribuição dos clientes registados no CRM por origem comercial.
           </p>
           <div className="h-[280px]">
             {channelPerformance.length > 0 ? (
@@ -604,10 +604,10 @@ export default function Reports() {
         <div className="bg-white p-6 rounded-lg border border-[#dfe3e6] shadow-sm flex flex-col">
           <h2 className="font-heading text-xs font-bold text-[#16263c] uppercase tracking-widest mb-1 flex items-center gap-2">
             <TrendingUp className="w-4 h-4 text-[#b94f22]" />
-            Retorno por Canal (Faturado vs. Recebido)
+            Retorno por Canal (Facturado vs. Recebido)
           </h2>
           <p className="text-[11px] text-slate-500 mb-4">
-            Compare quantos clientes e quanto faturamento cada canal trouxe para a PrimeWay.
+            Compare quantos clientes e quanta facturação cada canal trouxe para a PrimeWay.
           </p>
           {channelPerformance.length === 0 ? (
             <div className="flex-1 flex items-center justify-center text-slate-400 text-xs py-10">
@@ -620,7 +620,7 @@ export default function Reports() {
                   <tr className="text-[10px] uppercase text-slate-400 font-bold border-b border-slate-100">
                     <th className="py-2 pr-3">Canal</th>
                     <th className="py-2 px-2 text-center">Clientes</th>
-                    <th className="py-2 px-2 text-right">Faturado</th>
+                    <th className="py-2 px-2 text-right">Facturado</th>
                     <th className="py-2 pl-2 text-right">Recebido</th>
                   </tr>
                 </thead>
@@ -681,7 +681,7 @@ export default function Reports() {
 
         <div className="bg-white p-6 rounded-lg border border-[#dfe3e6] shadow-sm">
           <h2 className="font-heading text-xs font-bold text-[#16263c] uppercase tracking-widest mb-6">
-            Faturamento de Vendas (Ganhos) por Mês
+            Facturação de Vendas (Ganhos) por Mês
           </h2>
           <div className="h-[300px]">
             {wonOppsTrend.length > 0 ? (

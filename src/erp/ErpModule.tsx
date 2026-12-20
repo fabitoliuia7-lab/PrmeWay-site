@@ -37,7 +37,7 @@ interface ErpModuleProps {
   onExitErp: () => void;
   onOpenLogin?: () => void;
   onOpenDebitNote?: (prefill?: DebitNotePrefill) => void;
-  onOpenSourcing?: (tab?: string) => void;
+  onOpenSourcing?: (tab?: string, projectId?: string) => void;
   onOpenProfile?: () => void;
   onLogout?: () => void;
 }

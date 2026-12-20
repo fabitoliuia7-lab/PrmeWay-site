@@ -57,7 +57,7 @@ export default function OpportunitiesList() {
       });
     } catch (err) {
       logErpFirestoreError(err, ErpOperationType.UPDATE, `opportunities/${id}`);
-      setErrorMsg('Não foi possível atualizar o estágio da oportunidade.');
+      setErrorMsg('Não foi possível actualizar o estágio da oportunidade.');
     }
   };
 

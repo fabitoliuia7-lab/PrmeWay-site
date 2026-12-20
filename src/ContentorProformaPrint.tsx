@@ -30,7 +30,7 @@ export const ContentorProformaPrint: React.FC<ContentorProformaPrintProps> = ({
               <Boxes size={18} className="text-[#1A284F]" /> Contentor #{idx + 1}: {c.spec.nome} (Qtd: {c.qty})
             </h3>
             <span className="text-xs font-semibold text-[#64748b]">
-              Capacidade: {c.spec.capacidadeCbm} m³ | Volume Faturado: {c.volumeUtilizadoCbm} m³
+              Capacidade: {c.spec.capacidadeCbm} m³ | Volume Facturado: {c.volumeUtilizadoCbm} m³
             </span>
           </div>
 
@@ -152,7 +152,7 @@ export const ContentorProformaPrint: React.FC<ContentorProformaPrintProps> = ({
                 <td className="py-3 px-6 text-right">${formatoMoeda(c.mcnetMzn / cambio)} USD</td>
               </tr>
               <tr className="border-b border-[#f1f5f9]">
-                <td className="py-3 px-6">09. Kudumba (Scanner de Inspeção Não Intrusiva FCL)</td>
+                <td className="py-3 px-6">09. Kudumba (Scanner de Inspecção Não Intrusiva FCL)</td>
                 <td className="py-3 px-6 text-center text-xs">Scanner por Contentor</td>
                 <td className="py-3 px-6 text-right">{formatoMoeda(c.kudumbaMzn)} MZN</td>
                 <td className="py-3 px-6 text-right">${formatoMoeda(c.kudumbaMzn / cambio)} USD</td>

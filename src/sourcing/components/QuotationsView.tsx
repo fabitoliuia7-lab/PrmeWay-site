@@ -159,7 +159,7 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.orderId || !formData.supplierId || !formData.productId) {
-      toastWarning('Selecione o pedido, o fornecedor e o produto.');
+      toastWarning('Seleccione o pedido, o fornecedor e o produto.');
       return;
     }
 
@@ -205,7 +205,7 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
 
     onSaveQuote(saved);
     setIsModalOpen(false);
-    toastSuccess(editingQuote ? `Cotação ${saved.id} atualizada.` : `Cotação ${saved.id} registada.`);
+    toastSuccess(editingQuote ? `Cotação ${saved.id} actualizada.` : `Cotação ${saved.id} registada.`);
   };
 
   return (
@@ -298,7 +298,7 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
                 <th className="py-3 px-4">Preço Unitário & Total</th>
                 <th className="py-3 px-4">Incoterm & Frete Est.</th>
                 <th className="py-3 px-4">Prazos & Validade</th>
-                <th className="py-3 px-4 text-right">Ações</th>
+                <th className="py-3 px-4 text-right">Acções</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -417,9 +417,9 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
                           <button
                             onClick={async () => {
                               const ok = await confirm({
-                                title: 'Excluir Cotação',
+                                title: 'Eliminar Cotação',
                                 message: `Deseja remover permanentemente a cotação ${quote.id}?`,
-                                confirmLabel: 'Excluir',
+                                confirmLabel: 'Eliminar',
                                 tone: 'danger',
                               });
                               if (ok) {
@@ -707,7 +707,7 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
                   type="submit"
                   className="btn-modern-primary !py-2.5 px-6 text-xs font-bold uppercase tracking-wider cursor-pointer"
                 >
-                  {editingQuote ? 'Atualizar Cotação' : 'Guardar Cotação'}
+                  {editingQuote ? 'Actualizar Cotação' : 'Guardar Cotação'}
                 </button>
               </div>
             </form>

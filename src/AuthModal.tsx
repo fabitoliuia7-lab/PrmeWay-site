@@ -393,7 +393,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setLoading(true);
     try {
       await confirmPasswordReset(auth, activeResetCode, newResetPassword);
-      setSuccessMessage('Senha atualizada com sucesso! Pode agora iniciar sessão com a sua nova senha.');
+      setSuccessMessage('Senha actualizada com sucesso! Pode agora iniciar sessão com a sua nova senha.');
       
       // Clean query string from browser URL
       if (window.history?.replaceState) {
@@ -405,7 +405,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setTab('login');
         setLoginEmail(resetAccountEmail);
         setLoginPassword('');
-        setSuccessMessage('Senha atualizada com sucesso! Inicie sessão com a nova senha.');
+        setSuccessMessage('Senha actualizada com sucesso! Inicie sessão com a nova senha.');
       }, 1500);
     } catch (err) {
       setErrorMessage(parseAuthError(err));
@@ -504,9 +504,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
             {/* Subtitle based on active view */}
             <p className="text-xs text-blue-100/90 leading-relaxed max-w-sm mt-1">
-              {tab === 'login' && 'Aceda à sua conta para gerir cotações, faturas e acompanhar cargas internacionais.'}
-              {tab === 'register' && 'Registe-se gratuitamente para salvar cotações e ter atendimento prioritário.'}
-              {tab === 'forgot' && 'Insira o seu e-mail cadastrado para receber as instruções de recuperação.'}
+              {tab === 'login' && 'Aceda à sua conta para gerir cotações, facturas e acompanhar cargas internacionais.'}
+              {tab === 'register' && 'Registe-se gratuitamente para guardar cotações e ter atendimento prioritário.'}
+              {tab === 'forgot' && 'Insira o seu e-mail registado para receber as instruções de recuperação.'}
               {tab === 'resetPassword' && 'Crie uma nova senha segura para aceder à sua conta na PrimeWay.'}
             </p>
           </div>
@@ -1022,7 +1022,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     </div>
 
                     <div>
-                      <label className="label-corp">E-mail Cadastrado</label>
+                      <label className="label-corp">E-mail Registado</label>
                       <div className="relative">
                         <Mail size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                         <input
@@ -1183,12 +1183,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       {loading ? (
                         <>
                           <RefreshCw size={17} className="animate-spin" />
-                          <span>A salvar senha...</span>
+                          <span>A guardar senha...</span>
                         </>
                       ) : (
                         <>
                           <CheckCircle2 size={17} />
-                          <span>Salvar e Atualizar Senha</span>
+                          <span>Guardar e Actualizar Senha</span>
                         </>
                       )}
                     </button>

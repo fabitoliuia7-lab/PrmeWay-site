@@ -61,9 +61,9 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
         console.warn('Could not update firestore users doc:', err);
       }
       setIsEditingName(false);
-      setStatusMessage({ type: 'success', text: 'Nome atualizado com sucesso!' });
+      setStatusMessage({ type: 'success', text: 'Nome actualizado com sucesso!' });
     } catch (err) {
-      setStatusMessage({ type: 'error', text: 'Erro ao atualizar o nome. Tente novamente.' });
+      setStatusMessage({ type: 'error', text: 'Erro ao actualizar o nome. Tente novamente.' });
     } finally {
       setIsSavingName(false);
     }
@@ -238,7 +238,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                       ) : (
                         <Check size={13} />
                       )}
-                      Salvar
+                      Guardar
                     </button>
                   </div>
                 </div>
@@ -265,14 +265,14 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   </span>
                 </div>
                 <div className="text-xs font-bold text-slate-800">Cotações</div>
-                <div className="text-[11px] text-slate-500">Ver histórico salvo</div>
+                <div className="text-[11px] text-slate-500">Ver histórico guardado</div>
               </button>
 
               <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-left">
                 <div className="flex items-center justify-between mb-1">
                   <ShieldCheck size={18} className="text-emerald-600" />
                   <span className="text-[10px] text-emerald-700 bg-emerald-100 font-bold px-1.5 py-0.5 rounded">
-                    Ativo
+                    Activo
                   </span>
                 </div>
                 <div className="text-xs font-bold text-slate-800">Segurança</div>

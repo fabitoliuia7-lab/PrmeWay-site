@@ -29,6 +29,8 @@ import {
   AlertCircle,
   Container,
   Share2,
+  FolderKanban,
+  Loader2,
 } from 'lucide-react';
 import { ErpOperationType, logErpFirestoreError, useErp } from '../ErpContext';
 import {
@@ -37,6 +39,11 @@ import {
   syncSaleToPublicTracking,
 } from '../../sourcing/utils/proposalConversion';
 import { useUiFeedback } from '../../components/UiFeedbackContext';
+import {
+  createProcurementProjectFromErpSale,
+  findLinkedProjectForSale,
+} from '../../procurement/erpSync';
+import type { ProcurementProject } from '../../procurement/types';
 
 interface SaleDetailProps {
   id: string;
@@ -107,7 +114,7 @@ const nonNegNum = (val: string) => {
 };
 
 export default function SaleDetail({ id }: SaleDetailProps) {
-  const { navigate, user, onOpenDebitNote } = useErp();
+  const { navigate, user, onOpenDebitNote, onOpenSourcing } = useErp();
   const { toastSuccess, toastError, toastInfo, confirm } = useUiFeedback();
   const isNew = id === 'new';
 
@@ -116,6 +123,10 @@ export default function SaleDetail({ id }: SaleDetailProps) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Linked Procurement Project state
+  const [linkedProject, setLinkedProject] = useState<ProcurementProject | null>(null);
+  const [creatingProject, setCreatingProject] = useState(false);
 
   // Public Tracking live panel state
   const [trackingDoc, setTrackingDoc] = useState<TrackingRecord | null>(null);
@@ -194,10 +205,19 @@ export default function SaleDetail({ id }: SaleDetailProps) {
             if (loaded.trackingCode) {
               void loadPublicTracking(loaded.trackingCode);
             }
+
+            // Look up linked Procurement Project in background
+            void findLinkedProjectForSale({
+              trackingCode: loaded.trackingCode,
+              proposalId: loaded.proposalId,
+            })
+              .then((proj) => setLinkedProject(proj))
+              .catch(() => setLinkedProject(null));
           }
         } else {
           setFormData(EMPTY_FORM);
           setTrackingDoc(null);
+          setLinkedProject(null);
         }
       } catch (err) {
         logErpFirestoreError(err, ErpOperationType.GET, `sales/${id}`);
@@ -257,9 +277,50 @@ export default function SaleDetail({ id }: SaleDetailProps) {
     const shareUrl = `${window.location.origin}/?track=${encodeURIComponent(code)}`;
     try {
       await navigator.clipboard.writeText(shareUrl);
-      toastSuccess(`Link direto de rastreio copiado para enviar ao cliente!`);
+      toastSuccess(`Link directo de rastreio copiado para enviar ao cliente!`);
     } catch {
       toastInfo(shareUrl);
+    }
+  };
+
+  const handleOpenOrCreateProcurementProject = async () => {
+    if (linkedProject) {
+      onOpenSourcing?.('projetos', linkedProject.id);
+      return;
+    }
+    setCreatingProject(true);
+    try {
+      const created = await createProcurementProjectFromErpSale({
+        saleId: id,
+        title: formData.title || 'Operação de Importação',
+        type: formData.type,
+        status: formData.status,
+        amountMzn: nonNegNum(formData.amount),
+        amountUsd: nonNegNum(formData.amountUSD),
+        clientId: formData.clientId,
+        clientName: selectedClient?.name || 'Cliente',
+        clientCompany: selectedClient?.company || selectedClient?.name || 'Cliente',
+        proposalId: formData.proposalId || undefined,
+        proposalNumber: formData.proposalNumber || undefined,
+        trackingCode: formData.trackingCode || undefined,
+        incoterm: formData.incoterm || 'CIF',
+        loadingPort: formData.loadingPort || 'China',
+        destinationPort: formData.destinationPort || 'Porto de Maputo',
+        containerOrBl: formData.containerOrBl || '',
+        etd: formData.etd || undefined,
+        eta: formData.eta || undefined,
+      });
+      setLinkedProject(created);
+      if (created.trackingCode && !formData.trackingCode) {
+        setFormData((prev) => ({ ...prev, trackingCode: created.trackingCode || '' }));
+      }
+      toastSuccess(`Projecto de Procurement ${created.code} criado e ligado a esta operação.`);
+      onOpenSourcing?.('projetos', created.id);
+    } catch (err) {
+      console.error('Erro ao criar projecto a partir da venda ERP:', err);
+      toastError('Não foi possível criar o Projecto de Procurement.');
+    } finally {
+      setCreatingProject(false);
     }
   };
 
@@ -330,8 +391,8 @@ export default function SaleDetail({ id }: SaleDetailProps) {
       }
     } catch (err) {
       logErpFirestoreError(err, isNew ? ErpOperationType.CREATE : ErpOperationType.UPDATE, `sales/${id}`);
-      setErrorMsg('Erro ao salvar operação. Verifique os campos preenchidos.');
-      toastError('Erro ao salvar operação.');
+      setErrorMsg('Erro ao guardar operação. Verifique os campos preenchidos.');
+      toastError('Erro ao guardar operação.');
     } finally {
       setSaving(false);
     }
@@ -393,10 +454,10 @@ export default function SaleDetail({ id }: SaleDetailProps) {
         cbm: nonNegNum(formData.totalCbm),
       });
       await loadPublicTracking(code);
-      toastSuccess(`Rastreio público ${code} atualizado!`);
+      toastSuccess(`Rastreio público ${code} actualizado!`);
     } catch (err) {
       logErpFirestoreError(err, ErpOperationType.UPDATE, `tracking/${code}`);
-      toastError('Erro ao publicar atualização no rastreio público.');
+      toastError('Erro ao publicar actualização no rastreio público.');
     } finally {
       setPublishingTracking(false);
     }
@@ -405,9 +466,9 @@ export default function SaleDetail({ id }: SaleDetailProps) {
   const handleDelete = async () => {
     if (!id || isNew) return;
     const accepted = await confirm({
-      title: 'Excluir Operação',
-      message: `Deseja excluir permanentemente a operação "${formData.title || id}"? Esta ação não pode ser desfeita.`,
-      confirmLabel: 'Excluir',
+      title: 'Eliminar Operação',
+      message: `Deseja eliminar permanentemente a operação "${formData.title || id}"? Esta acção não pode ser desfeita.`,
+      confirmLabel: 'Eliminar',
       cancelLabel: 'Cancelar',
       tone: 'danger',
     });
@@ -415,12 +476,12 @@ export default function SaleDetail({ id }: SaleDetailProps) {
 
     try {
       await deleteDoc(doc(db, 'sales', id));
-      toastSuccess('Operação excluída.');
+      toastSuccess('Operação eliminada.');
       navigate('/sales');
     } catch (err) {
       logErpFirestoreError(err, ErpOperationType.DELETE, `sales/${id}`);
-      setErrorMsg('Erro ao excluir operação.');
-      toastError('Erro ao excluir operação.');
+      setErrorMsg('Erro ao eliminar operação.');
+      toastError('Erro ao eliminar operação.');
     }
   };
 
@@ -470,14 +531,40 @@ export default function SaleDetail({ id }: SaleDetailProps) {
                 Emitir Nota de Débito
               </button>
             )}
+            {onOpenSourcing && (
+              <button
+                type="button"
+                disabled={creatingProject}
+                onClick={() => void handleOpenOrCreateProcurementProject()}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap ${
+                  linkedProject
+                    ? 'bg-[#16263c] hover:bg-[#233856] text-white'
+                    : 'bg-[#b94f22] hover:bg-[#9c401a] text-white'
+                }`}
+                title={
+                  linkedProject
+                    ? `Abrir cronograma CPM/Gantt (${linkedProject.code})`
+                    : 'Criar Projecto de Procurement (Gantt, Kanban, PO China) a partir desta operação'
+                }
+              >
+                {creatingProject ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <FolderKanban className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {linkedProject ? `Projecto ${linkedProject.code}` : 'Criar Projecto CPM'}
+                </span>
+              </button>
+            )}
             <button
               type="button"
               onClick={handleDelete}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 text-xs font-semibold transition-colors cursor-pointer"
-              title="Excluir Operação"
+              title="Eliminar Operação"
             >
               <Trash2 className="w-4 h-4" />
-              Excluir
+              Eliminar
             </button>
           </div>
         )}
@@ -510,7 +597,7 @@ export default function SaleDetail({ id }: SaleDetailProps) {
               type="button"
               onClick={handleCopyTrackingLink}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white border border-[#dfe3e6] text-[#16263c] text-xs font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
-              title="Copiar link direto para enviar ao cliente por WhatsApp ou Email"
+              title="Copiar link directo para enviar ao cliente por WhatsApp ou Email"
             >
               <Share2 className="w-3.5 h-3.5 text-[#3e83b8]" />
               Copiar Link Cliente
@@ -578,7 +665,7 @@ export default function SaleDetail({ id }: SaleDetailProps) {
                   </span>
                   {isActive && (
                     <span className="text-[9px] font-bold uppercase tracking-wider text-[#b94f22]">
-                      Atual
+                      Actual
                     </span>
                   )}
                 </div>
@@ -640,7 +727,7 @@ export default function SaleDetail({ id }: SaleDetailProps) {
                 className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#3e83b8] text-sm"
               >
                 <option value="" disabled>
-                  Selecione um cliente...
+                  Seleccione um cliente...
                 </option>
                 {clients.map(c => (
                   <option key={c.id} value={c.id}>
@@ -886,7 +973,7 @@ export default function SaleDetail({ id }: SaleDetailProps) {
             className="inline-flex items-center gap-2 bg-[#16263c] text-white px-6 py-2.5 rounded-md font-semibold text-xs uppercase tracking-wider hover:bg-[#233856] transition-colors disabled:opacity-50 cursor-pointer"
           >
             <Save className="w-4 h-4" />
-            {saving ? 'Salvando...' : isNew ? 'Criar Operação' : 'Salvar Alterações'}
+            {saving ? 'A guardar...' : isNew ? 'Criar Operação' : 'Guardar Alterações'}
           </button>
         </div>
       </form>
@@ -902,7 +989,7 @@ export default function SaleDetail({ id }: SaleDetailProps) {
                   Rastreio Público do Cliente (Ao Vivo)
                 </h2>
                 <p className="text-[11px] text-slate-300">
-                  As atualizações publicadas aqui aparecem imediatamente no separador Rastreio do portal.
+                  As actualizações publicadas aqui aparecem imediatamente no separador Rastreio do portal.
                 </p>
               </div>
             </div>
@@ -947,7 +1034,7 @@ export default function SaleDetail({ id }: SaleDetailProps) {
                   </div>
                   <div className="md:col-span-4">
                     <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                      Localização Atual
+                      Localização Actual
                     </label>
                     <input
                       type="text"

@@ -90,7 +90,7 @@ export async function syncSaleToPublicTracking(input: TrackingSyncInput): Promis
   const timeLabel = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
   const event = {
-    status: input.status.trim().slice(0, 200) || 'Atualização logística',
+    status: input.status.trim().slice(0, 200) || 'Actualização logística',
     location: input.location.trim().slice(0, 200) || 'PrimeWay Logistics',
     date: dateLabel,
     time: timeLabel,

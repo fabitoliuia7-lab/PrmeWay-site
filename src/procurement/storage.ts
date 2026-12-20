@@ -185,7 +185,7 @@ export function createSeedProcurementProjects(): ProcurementProject[] {
       localClearanceUSD: 1250,
       serviceFeeUSD: 850,
     },
-    notes: 'Projeto demonstrativo com calendário China–Moçambique e cálculo CPM/PERT ativo.',
+    notes: 'Projecto demonstrativo com calendário China–Moçambique e cálculo CPM/PERT activo.',
   });
 
   // Simulate realistic in-progress execution

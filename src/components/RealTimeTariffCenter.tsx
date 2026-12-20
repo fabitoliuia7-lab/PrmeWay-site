@@ -203,16 +203,16 @@ export const RealTimeTariffCenter: React.FC<RealTimeTariffCenterProps> = ({
         const errorData = await res.json().catch(() => ({}));
         const messages: Record<number, string> = {
           400: 'Os dados do código pautal são inválidos. Verifique os campos e tente novamente.',
-          401: 'A sua sessão expirou. Inicie sessão novamente para cadastrar um código.',
-          403: 'Apenas administradores autorizados podem cadastrar códigos pautais.',
+          401: 'A sua sessão expirou. Inicie sessão novamente para registar um código.',
+          403: 'Apenas administradores autorizados podem registar códigos pautais.',
           429: 'Muitos pedidos em pouco tempo. Aguarde e tente novamente.',
           503: 'O serviço está temporariamente indisponível. Tente novamente mais tarde.'
         };
-        setCustomError(messages[res.status] || errorData.error || `Não foi possível cadastrar o código (HTTP ${res.status}).`);
+        setCustomError(messages[res.status] || errorData.error || `Não foi possível registar o código (HTTP ${res.status}).`);
       }
     } catch (err) {
-      console.error('Erro ao salvar código customizado:', err);
-      setCustomError(err instanceof Error ? err.message : 'Não foi possível cadastrar o código.');
+      console.error('Erro ao guardar código personalizado:', err);
+      setCustomError(err instanceof Error ? err.message : 'Não foi possível registar o código.');
     } finally {
       setSalvandoCustom(false);
     }
@@ -239,7 +239,7 @@ export const RealTimeTariffCenter: React.FC<RealTimeTariffCenterProps> = ({
                 </h3>
                 <span className="flex items-center gap-1 text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-400/30">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                  Tempo Real Ativo
+                  Tempo Real Activo
                 </span>
               </div>
               <p className="text-xs text-blue-100/90">
@@ -308,7 +308,7 @@ export const RealTimeTariffCenter: React.FC<RealTimeTariffCenterProps> = ({
               }`}
             >
               <Plus size={14} />
-              Cadastrar Novo Código Pautal
+              Registar Novo Código Pautal
             </button>
           )}
         </div>
@@ -592,7 +592,7 @@ export const RealTimeTariffCenter: React.FC<RealTimeTariffCenterProps> = ({
                             Cap. {cap.capitulo}
                           </span>
                           <span className="text-[10px] font-semibold text-slate-400">
-                            Seção {cap.seccao}
+                            Secção {cap.seccao}
                           </span>
                         </div>
 
@@ -643,14 +643,14 @@ export const RealTimeTariffCenter: React.FC<RealTimeTariffCenterProps> = ({
                   💡 Registo de Notificação / Código Aduaneiro Personalizado:
                 </p>
                 <p>
-                  Caso o seu despachante oficial ou a Autoridade Tributária determine uma classificação pautal específica para o seu processo, você pode cadastrá-la aqui. O código ficará salvo em tempo real na plataforma e poderá ser usado em qualquer simulação.
+                  Caso o seu despachante oficial ou a Autoridade Tributária determine uma classificação pautal específica para o seu processo, pode registá-la aqui. O código ficará guardado em tempo real na plataforma e poderá ser usado em qualquer simulação.
                 </p>
               </div>
 
               {sucessoCustom && (
                 <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-bold text-emerald-800 flex items-center gap-2">
                   <Check size={16} />
-                  <span>Código cadastrado e sincronizado com sucesso! Redirecionando...</span>
+                  <span>Código registado e sincronizado com sucesso! A redireccionar...</span>
                 </div>
               )}
 
@@ -742,7 +742,7 @@ export const RealTimeTariffCenter: React.FC<RealTimeTariffCenterProps> = ({
                   disabled={salvandoCustom}
                   className="w-full py-2.5 bg-corp-blue hover:bg-blue-800 text-white font-bold text-xs rounded-xl shadow transition-colors cursor-pointer disabled:opacity-60"
                 >
-                  {salvandoCustom ? 'A Guardar...' : 'Salvar Código na Pauta Dinâmica'}
+                  {salvandoCustom ? 'A Guardar...' : 'Guardar Código na Pauta Dinâmica'}
                 </button>
               </form>
             </div>

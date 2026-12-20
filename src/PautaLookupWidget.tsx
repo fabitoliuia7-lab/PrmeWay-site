@@ -144,7 +144,7 @@ export const PautaLookupWidget: React.FC<PautaLookupWidgetProps> = ({
                 Pauta Aduaneira de Moçambique
                 <span className="flex items-center gap-1 text-[9px] bg-emerald-100 text-emerald-800 font-extrabold px-2 py-0.5 rounded-full border border-emerald-300">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                  Tempo Real Ativo
+                  Tempo Real Activo
                 </span>
                 <span className="text-[9px] bg-blue-100 text-corp-blue font-extrabold px-2 py-0.5 rounded-full border border-blue-300">
                   SH Moçambique

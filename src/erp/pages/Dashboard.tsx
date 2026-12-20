@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { collection, getDocs, query, where } from 'firebase/firestore';
+import { collection, getDocs, limit, orderBy, query, where } from 'firebase/firestore';
 import { db } from '../../firebase';
 import {
   Users,
@@ -30,6 +30,13 @@ import {
 } from 'recharts';
 import { ErpOperationType, logErpFirestoreError, useErp } from '../ErpContext';
 import { formatCurrencyDisplay } from '../finance/types';
+import {
+  MODALITY_META,
+  PROJECT_STATUS_META,
+  type ComputedProcurementProject,
+  type ProcurementProject,
+} from '../../procurement/types';
+import { computeProcurementSchedule } from '../../procurement/schedulerBridge';
 
 interface ShipmentRow {
   id: string;
@@ -100,6 +107,7 @@ export default function Dashboard() {
   });
   const [clientsMap, setClientsMap] = useState<Record<string, { name?: string; company?: string }>>({});
   const [activeShipments, setActiveShipments] = useState<ShipmentRow[]>([]);
+  const [procurementComputed, setProcurementComputed] = useState<ComputedProcurementProject[]>([]);
   const [oppsData, setOppsData] = useState<any[]>([]);
   const [todayTasks, setTodayTasks] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -109,13 +117,22 @@ export default function Dashboard() {
   useEffect(() => {
     const fetchStats = async () => {
       try {
-        const [clientsSnap, salesSnap, oppsSnap, tasksSnap, proposalsSnap] = await Promise.all([
+        const [clientsSnap, salesSnap, oppsSnap, tasksSnap, proposalsSnap, projectsSnap] = await Promise.all([
           getDocs(collection(db, 'clients')),
           getDocs(collection(db, 'sales')),
           getDocs(collection(db, 'opportunities')),
           getDocs(query(collection(db, 'tasks'), where('status', '==', 'Pendente'))),
           getDocs(collection(db, 'sourcing_proposals')),
+          getDocs(query(collection(db, 'procurement_projects'), orderBy('updatedAt', 'desc'), limit(50))).catch(() => null),
         ]);
+
+        if (projectsSnap) {
+          const loadedProjects: ProcurementProject[] = projectsSnap.docs.map((d) => ({
+            ...(d.data() as ProcurementProject),
+            id: d.id,
+          }));
+          setProcurementComputed(loadedProjects.map((p) => computeProcurementSchedule(p)));
+        }
 
         const cMap: Record<string, { name?: string; company?: string }> = {};
         clientsSnap.forEach(d => {
@@ -250,6 +267,50 @@ export default function Dashboard() {
       return diff <= 7;
     }).length;
   }, [activeShipments]);
+
+  const procurementStats = useMemo(() => {
+    const active = procurementComputed.filter((c) => c.project.status !== 'concluido');
+    const atRisk = active.filter(
+      (c) => c.project.status === 'em_risco' || c.deadlineAtRisk || c.delayedDaysVsBaseline > 0
+    );
+    const inCustoms = active.filter((c) => c.project.status === 'alfandega');
+    const now = Date.now();
+    const horizon = now + 14 * 24 * 60 * 60 * 1000;
+    const milestones: {
+      projectId: string;
+      code: string;
+      client: string;
+      task: string;
+      date: string;
+      isCritical: boolean;
+    }[] = [];
+
+    active.forEach((c) => {
+      c.tasks.forEach((t) => {
+        if (t.isSummary || t.percentComplete >= 100) return;
+        const ms = new Date(t.finishDate).getTime();
+        if (!Number.isNaN(ms) && ms >= now - 2 * 24 * 60 * 60 * 1000 && ms <= horizon) {
+          milestones.push({
+            projectId: c.project.id,
+            code: c.project.code,
+            client: c.project.clientCompany,
+            task: t.name,
+            date: t.finishDate,
+            isCritical: t.isCritical,
+          });
+        }
+      });
+    });
+    milestones.sort((a, b) => a.date.localeCompare(b.date));
+
+    return {
+      activeCount: active.length,
+      atRiskCount: atRisk.length,
+      inCustomsCount: inCustoms.length,
+      topActive: active.slice(0, 4),
+      milestones: milestones.slice(0, 4),
+    };
+  }, [procurementComputed]);
 
   if (loading) {
     return <div className="text-slate-500 p-8">Carregando dashboard...</div>;
@@ -403,7 +464,7 @@ export default function Dashboard() {
 
           {activeShipments.length === 0 ? (
             <div className="p-8 text-center text-slate-400 text-sm">
-              Nenhum embarque ativo em produção, trânsito ou alfândega no momento.
+              Nenhum embarque activo em produção, trânsito ou alfândega no momento.
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
@@ -515,6 +576,126 @@ export default function Dashboard() {
         </div>
       </div>
 
+      {/* Procurement Projects Radar (CPM & Upcoming Milestones) */}
+      <div className="bg-white rounded-lg border border-[#dfe3e6] shadow-sm p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-heading text-sm font-bold text-[#16263c] uppercase tracking-wider flex items-center gap-2">
+              <FolderKanban className="w-4 h-4 text-[#b94f22]" />
+              Projectos de Procurement (CPM &amp; Marcos)
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+              {procurementStats.activeCount} activos · {procurementStats.atRiskCount} em risco / atraso · {procurementStats.inCustomsCount} em alfândega
+            </p>
+          </div>
+          {onOpenSourcing && (
+            <button
+              type="button"
+              onClick={() => onOpenSourcing('projetos')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#16263c] hover:bg-[#233856] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <span>Abrir Módulo Procurement</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div className="lg:col-span-2 divide-y divide-slate-100">
+            {procurementStats.topActive.length === 0 ? (
+              <div className="py-6 text-xs text-slate-500">
+                Nenhum projecto de procurement registado na nuvem ainda.
+              </div>
+            ) : (
+              procurementStats.topActive.map((c) => {
+                const isRisk =
+                  c.project.status === 'em_risco' || c.deadlineAtRisk || c.delayedDaysVsBaseline > 0;
+                const stMeta = PROJECT_STATUS_META[c.project.status] || PROJECT_STATUS_META.em_execucao;
+                return (
+                  <div
+                    key={c.project.id}
+                    onClick={() => onOpenSourcing?.('projetos', c.project.id)}
+                    className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50 px-2 rounded-lg transition-colors cursor-pointer"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        <span className="font-mono font-bold text-[#16263c]">{c.project.code}</span>
+                        <span>·</span>
+                        <span>{MODALITY_META[c.project.modality]?.short}</span>
+                        <span>·</span>
+                        <span className={isRisk ? 'text-[#b94f22] font-semibold' : 'text-slate-600'}>
+                          {isRisk
+                            ? c.delayedDaysVsBaseline > 0
+                              ? `+${c.delayedDaysVsBaseline}d atraso`
+                              : 'Prazo em risco'
+                            : stMeta.label}
+                        </span>
+                      </div>
+                      <div className="text-sm font-bold text-[#16263c] truncate">{c.project.name}</div>
+                      <div className="text-xs text-slate-500 truncate">
+                        {c.project.clientCompany} · ETA:{' '}
+                        {new Date(c.projectFinishDate).toLocaleDateString('pt-PT', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="w-full sm:w-40 shrink-0">
+                      <div className="flex justify-between text-[11px] font-semibold text-slate-700 tabular-nums mb-1">
+                        <span>Progresso</span>
+                        <span>{c.overallProgressPct}%</span>
+                      </div>
+                      <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                        <div
+                          style={{ width: `${c.overallProgressPct}%` }}
+                          className={`h-full ${isRisk ? 'bg-[#b94f22]' : 'bg-[#3e83b8]'}`}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="bg-[#f7f7f3] border border-[#dfe3e6] rounded-lg p-4 space-y-2.5">
+            <div className="text-xs font-bold text-[#16263c] flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-[#3e83b8]" />
+              Marcos Próximos (14 dias)
+            </div>
+            {procurementStats.milestones.length === 0 ? (
+              <p className="text-xs text-slate-500 py-3">Sem marcos críticos nos próximos 14 dias.</p>
+            ) : (
+              procurementStats.milestones.map((m, idx) => (
+                <div
+                  key={`${m.projectId}-${idx}`}
+                  onClick={() => onOpenSourcing?.('projetos', m.projectId)}
+                  className="p-2.5 bg-white border border-[#dfe3e6] hover:border-[#3e83b8] rounded-md cursor-pointer transition-colors"
+                >
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-mono font-bold text-[#3e83b8]">{m.code}</span>
+                    <span className="font-mono text-slate-600 tabular-nums">
+                      {new Date(m.date).toLocaleDateString('pt-PT', { day: '2-digit', month: 'short' })}
+                    </span>
+                  </div>
+                  <div className="text-xs font-semibold text-[#16263c] line-clamp-1 mt-0.5">{m.task}</div>
+                  <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                    <span className="truncate">{m.client}</span>
+                    {m.isCritical && (
+                      <span className="inline-flex items-center gap-0.5 text-[#b94f22] font-semibold shrink-0">
+                        · <AlertTriangle className="w-3 h-3" /> Crítico
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+
       {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
@@ -543,7 +724,7 @@ export default function Dashboard() {
               </ResponsiveContainer>
             ) : (
               <div className="h-full flex items-center justify-center text-slate-400 text-sm">
-                Nenhuma oportunidade cadastrada
+                Nenhuma oportunidade registada
               </div>
             )}
           </div>
@@ -566,7 +747,7 @@ export default function Dashboard() {
               </ResponsiveContainer>
             ) : (
               <div className="h-full flex items-center justify-center text-slate-400 text-sm">
-                Nenhuma oportunidade cadastrada
+                Nenhuma oportunidade registada
               </div>
             )}
           </div>

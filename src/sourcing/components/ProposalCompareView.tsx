@@ -83,13 +83,13 @@ export const ProposalCompareView: React.FC<ProposalCompareViewProps> = ({
             Comparativo de Fornecedores & Cotações
           </h2>
           <p className="text-xs text-slate-500">
-            Análise lado a lado de fabricantes chineses para tomada de decisão e seleção da melhor oferta.
+            Análise lado a lado de fabricantes chineses para tomada de decisão e selecção da melhor oferta.
           </p>
         </div>
 
         {/* Order Selector */}
         <div className="flex items-center gap-2">
-          <label className="text-xs font-bold text-slate-700 whitespace-nowrap">Selecionar Pedido:</label>
+          <label className="text-xs font-bold text-slate-700 whitespace-nowrap">Seleccionar Pedido:</label>
           <select
             value={selectedOrderId}
             onChange={e => setSelectedOrderId(e.target.value)}
@@ -140,7 +140,7 @@ export const ProposalCompareView: React.FC<ProposalCompareViewProps> = ({
       {/* Comparison Grid / Table */}
       {orderQuotes.length === 0 ? (
         <div className="py-16 text-center bg-white rounded-2xl border border-slate-200 text-slate-400">
-          Nenhuma cotação cadastrada para este pedido ainda. Vá para a aba "Cotações" para adicionar propostas de fornecedores chineses.
+          Nenhuma cotação registada para este pedido ainda. Vá para a aba "Cotações" para adicionar propostas de fornecedores chineses.
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

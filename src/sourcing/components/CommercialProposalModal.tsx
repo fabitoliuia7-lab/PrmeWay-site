@@ -87,7 +87,7 @@ export const CommercialProposalModal: React.FC<CommercialProposalModalProps> = (
               onClick={handlePrint}
               className="flex items-center gap-1.5 px-4 py-2 bg-corp-blue text-white rounded-xl text-xs font-bold hover:bg-corp-blue-light transition-colors shadow cursor-pointer"
             >
-              <Printer size={14} /> Imprimir / Salvar em PDF
+              <Printer size={14} /> Imprimir / Guardar em PDF
             </button>
             <button
               type="button"
@@ -165,7 +165,7 @@ export const CommercialProposalModal: React.FC<CommercialProposalModalProps> = (
           <div className="space-y-3">
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1.5 flex items-center gap-2">
               <FileText size={15} className="text-corp-blue" />
-              1. Mercadoria Selecionada na China
+              1. Mercadoria Seleccionada na China
             </h3>
 
             <div className="overflow-x-auto">

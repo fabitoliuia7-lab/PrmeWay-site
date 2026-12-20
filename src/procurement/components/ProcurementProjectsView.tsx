@@ -3,10 +3,14 @@ import {
   ArrowLeft,
   Calendar,
   CheckCircle2,
+  ChevronDown,
+  Download,
   FileSpreadsheet,
+  FileText,
   FolderKanban,
   GanttChartSquare,
   Kanban,
+  MessageSquareText,
   Plus,
   Save,
   Search,
@@ -15,8 +19,13 @@ import {
   X,
   FileCheck2,
   Ship,
+  RefreshCw,
+  ExternalLink,
+  Share2,
+  Loader2,
+  ClipboardCheck,
 } from 'lucide-react';
-import type { CommercialProposal, SourcingClient, Supplier } from '../../sourcing/types';
+import type { CommercialProposal, SourcingClient, Supplier, SupplierContact } from '../../sourcing/types';
 import { useUiFeedback } from '../../components/UiFeedbackContext';
 import {
   MODALITY_META,
@@ -32,21 +41,36 @@ import {
   lockProjectBaseline,
 } from '../schedulerBridge';
 import {
+  buildProjectExcelCsv,
+  buildProjectIcsCalendar,
+  buildWhatsAppStatusSummary,
+  triggerTextFileDownload,
+} from '../exporters';
+import {
   createProcurementProjectFromProposal,
   createProcurementProjectFromTemplate,
 } from '../templates';
+import {
+  findLinkedSaleForProject,
+  syncProcurementProjectToErpAndTracking,
+  type LinkedSaleSummary,
+} from '../erpSync';
 import { ProcurementGanttView } from './ProcurementGanttView';
 import { ProcurementKanbanView } from './ProcurementKanbanView';
 import { ProcurementCostDocsView } from './ProcurementCostDocsView';
+import { ProcurementReportPdfModal } from './ProcurementReportPdfModal';
+import { PurchaseOrderPdfModal } from './PurchaseOrderPdfModal';
 
 interface ProcurementProjectsViewProps {
   projects: ProcurementProject[];
   proposals: CommercialProposal[];
   clients: SourcingClient[];
   suppliers: Supplier[];
+  contacts?: SupplierContact[];
   defaultExchangeRate?: number;
   initialProjectId?: string | null;
   onConsumeInitialProjectId?: () => void;
+  onOpenErpSale?: (saleId?: string) => void;
   onSaveProject: (project: ProcurementProject) => void;
   onDeleteProject: (projectId: string) => void;
 }
@@ -71,13 +95,15 @@ export const ProcurementProjectsView: React.FC<ProcurementProjectsViewProps> = (
   proposals,
   clients,
   suppliers,
+  contacts = [],
   defaultExchangeRate = 64,
   initialProjectId,
   onConsumeInitialProjectId,
+  onOpenErpSale,
   onSaveProject,
   onDeleteProject,
 }) => {
-  const { confirm, toastSuccess, toastInfo } = useUiFeedback();
+  const { confirm, toastSuccess, toastInfo, toastError } = useUiFeedback();
   const [selectedId, setSelectedId] = useState<string | null>(initialProjectId || null);
   const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>('gantt');
 
@@ -90,6 +116,25 @@ export const ProcurementProjectsView: React.FC<ProcurementProjectsViewProps> = (
   const [draftProject, setDraftProject] = useState<ProcurementProject | null>(null);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const debounceRef = useRef<number | null>(null);
+
+  // Export menu, PDF, Purchase Order & ERP sync state
+  const [showExportMenu, setShowExportMenu] = useState(false);
+  const [showPdfModal, setShowPdfModal] = useState(false);
+  const [showPoModal, setShowPoModal] = useState(false);
+  const [linkedSale, setLinkedSale] = useState<LinkedSaleSummary | null>(null);
+  const [syncingErp, setSyncingErp] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!showExportMenu) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setShowExportMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [showExportMenu]);
 
   // Create modal state
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -122,9 +167,13 @@ export const ProcurementProjectsView: React.FC<ProcurementProjectsViewProps> = (
     if (selectedFromStore) {
       setDraftProject(selectedFromStore);
       setHasUnsavedChanges(false);
+      void findLinkedSaleForProject(selectedFromStore)
+        .then((sale) => setLinkedSale(sale))
+        .catch(() => setLinkedSale(null));
     } else {
       setDraftProject(null);
       setHasUnsavedChanges(false);
+      setLinkedSale(null);
     }
   }, [selectedFromStore?.id]);
 
@@ -149,7 +198,7 @@ export const ProcurementProjectsView: React.FC<ProcurementProjectsViewProps> = (
     if (debounceRef.current) window.clearTimeout(debounceRef.current);
     onSaveProject(draftProject);
     setHasUnsavedChanges(false);
-    toastSuccess(`Projeto ${draftProject.code} guardado.`);
+    toastSuccess(`Projecto ${draftProject.code} guardado.`);
   };
 
   // Compute all portfolio schedules (fast in-memory CPM)
@@ -231,15 +280,15 @@ export const ProcurementProjectsView: React.FC<ProcurementProjectsViewProps> = (
     setSelectedId(created.id);
     setDraftProject(created);
     setWorkspaceTab('gantt');
-    toastSuccess(`Projeto ${created.code} criado com cronograma CPM/PERT e Baseline 0 fixada.`);
+    toastSuccess(`Projecto ${created.code} criado com cronograma CPM/PERT e Baseline 0 fixada.`);
   };
 
   const handleDeleteCurrentProject = async () => {
     if (!draftProject) return;
     const ok = await confirm({
-      title: 'Eliminar Projeto de Procurement',
-      message: `Tem a certeza que pretende eliminar o projeto ${draftProject.code} (${draftProject.name})? Esta ação não pode ser desfeita.`,
-      confirmLabel: 'Eliminar Projeto',
+      title: 'Eliminar Projecto de Procurement',
+      message: `Tem a certeza que pretende eliminar o projecto ${draftProject.code} (${draftProject.name})? Esta acção não pode ser desfeita.`,
+      confirmLabel: 'Eliminar Projecto',
       tone: 'danger',
     });
     if (!ok) return;
@@ -247,21 +296,56 @@ export const ProcurementProjectsView: React.FC<ProcurementProjectsViewProps> = (
     onDeleteProject(draftProject.id);
     setSelectedId(null);
     setDraftProject(null);
-    toastInfo(`Projeto ${draftProject.code} eliminado.`);
+    toastInfo(`Projecto ${draftProject.code} eliminado.`);
+  };
+
+  const handleExportExcelCsv = () => {
+    if (!activeComputed) return;
+    const csv = buildProjectExcelCsv(activeComputed);
+    const safeCode = activeComputed.project.code.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
+    triggerTextFileDownload(csv, `${safeCode}_cronograma_custos.csv`, 'text/csv;charset=utf-8');
+    setShowExportMenu(false);
+    toastSuccess('Folha de Cálculo Excel (.csv) transferida com cronograma, custos e documentos.');
+  };
+
+  const handleCopyWhatsAppSummary = async (includeInternalCosts = false) => {
+    if (!activeComputed) return;
+    const text = buildWhatsAppStatusSummary(activeComputed, includeInternalCosts);
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setShowExportMenu(false);
+    toastSuccess(
+      includeInternalCosts
+        ? 'Resumo interno (com custos) copiado — pronto a colar no WhatsApp.'
+        : 'Resumo para cliente copiado — pronto a colar no WhatsApp.'
+    );
+  };
+
+  const handleExportCalendarIcs = () => {
+    if (!activeComputed) return;
+    const ics = buildProjectIcsCalendar(activeComputed);
+    const safeCode = activeComputed.project.code.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
+    triggerTextFileDownload(ics, `${safeCode}_marcos.ics`, 'text/calendar;charset=utf-8');
+    setShowExportMenu(false);
+    toastSuccess('Calendário (.ics) transferido — abra para importar no Google Calendar ou Outlook.');
   };
 
   const handleExportMsProjectXml = () => {
     if (!draftProject) return;
     const xml = exportProjectToMsProjectXml(draftProject);
-    const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${draftProject.code.toLowerCase()}_cronograma.xml`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    const safeCode = draftProject.code.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
+    triggerTextFileDownload(xml, `${safeCode}_cronograma.xml`, 'application/xml;charset=utf-8');
+    setShowExportMenu(false);
     toastSuccess('Ficheiro MSPDI XML exportado (compatível com Microsoft Project).');
   };
 
@@ -287,7 +371,7 @@ export const ProcurementProjectsView: React.FC<ProcurementProjectsViewProps> = (
                   className="inline-flex items-center gap-1 text-[#3e83b8] hover:text-[#16263c] font-semibold cursor-pointer"
                 >
                   <ArrowLeft size={14} />
-                  <span>Projetos</span>
+                  <span>Projectos</span>
                 </button>
                 <span aria-hidden="true">/</span>
                 <span className="font-mono font-semibold text-slate-700">{draftProject.code}</span>
@@ -308,7 +392,190 @@ export const ProcurementProjectsView: React.FC<ProcurementProjectsViewProps> = (
               </p>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {/* Sync Procurement -> ERP Sale & Public Client Tracking */}
+              <button
+                type="button"
+                disabled={syncingErp}
+                onClick={async () => {
+                  if (!activeComputed || !draftProject) return;
+                  setSyncingErp(true);
+                  try {
+                    const res = await syncProcurementProjectToErpAndTracking(activeComputed);
+                    const updated: ProcurementProject = {
+                      ...draftProject,
+                      trackingCode: res.trackingCode,
+                      crmClientId: res.crmClientId || draftProject.crmClientId || null,
+                      updatedAt: new Date().toISOString(),
+                    };
+                    setDraftProject(updated);
+                    onSaveProject(updated);
+                    setHasUnsavedChanges(false);
+                    setLinkedSale({
+                      id: res.saleId,
+                      title: updated.name,
+                      status: res.stageCode,
+                      trackingCode: res.trackingCode,
+                      containerOrBl: updated.containerOrBl,
+                      etd: res.etd,
+                      eta: res.eta,
+                    });
+                    toastSuccess(
+                      res.createdNewSale
+                        ? `Operação ERP e Rastreio Público (${res.trackingCode}) criados e sincronizados (${res.stageLabel}).`
+                        : `ERP e Rastreio Público (${res.trackingCode}) actualizados para "${res.stageLabel}".`
+                    );
+                  } catch (err) {
+                    console.error('Erro ao sincronizar Procurement com ERP:', err);
+                    toastError('Não foi possível sincronizar com o ERP e Rastreio Público.');
+                  } finally {
+                    setSyncingErp(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                title="Sincronizar etapa actual, ETD/ETA e B/L com o ERP de Vendas e o Rastreio Público do Cliente"
+              >
+                {syncingErp ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+                <span>{linkedSale ? 'Sincronizar ERP & Rastreio' : 'Ligar ao ERP & Rastreio'}</span>
+              </button>
+
+              {linkedSale && onOpenErpSale && (
+                <button
+                  type="button"
+                  onClick={() => onOpenErpSale(linkedSale.id)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[#16263c] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  title="Abrir esta operação no módulo ERP / Vendas"
+                >
+                  <ExternalLink size={13} className="text-[#3e83b8]" />
+                  <span>Ver no ERP</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setShowPoModal(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[#16263c] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                title="Gerar Purchase Order (PO) oficial em inglês para o fornecedor na China"
+              >
+                <ClipboardCheck size={14} className="text-[#b94f22]" />
+                <span>PO China</span>
+              </button>
+
+              {/* Unified Beginner-Friendly Export Menu */}
+              <div className="relative" ref={exportMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setShowExportMenu((v) => !v)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#16263c] hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Download size={14} />
+                  <span>Exportar</span>
+                  <ChevronDown size={13} className={`transition-transform ${showExportMenu ? 'rotate-180' : ''}`} />
+                </button>
+
+                {showExportMenu && (
+                  <div className="absolute right-0 mt-2 w-72 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-40 text-left">
+                    <div className="px-3 py-1 text-[11px] font-semibold text-slate-400">
+                      Partilha Fácil (Equipa, Cliente &amp; Fábrica)
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowExportMenu(false);
+                        setShowPdfModal(true);
+                      }}
+                      className="w-full px-3 py-2 flex items-start gap-2.5 hover:bg-slate-50 transition-colors text-left cursor-pointer"
+                    >
+                      <FileText size={15} className="text-[#b94f22] shrink-0 mt-0.5" />
+                      <div>
+                        <div className="text-xs font-semibold text-slate-800">Relatório PDF (PrimeWay)</div>
+                        <div className="text-[11px] text-slate-500">
+                          Pré-visualizar e enviar versão Cliente ou Interna
+                        </div>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowExportMenu(false);
+                        setShowPoModal(true);
+                      }}
+                      className="w-full px-3 py-2 flex items-start gap-2.5 hover:bg-slate-50 transition-colors text-left cursor-pointer"
+                    >
+                      <ClipboardCheck size={15} className="text-[#16263c] shrink-0 mt-0.5" />
+                      <div>
+                        <div className="text-xs font-semibold text-slate-800">Ordem de Compra China (PO · EN)</div>
+                        <div className="text-[11px] text-slate-500">
+                          Purchase Order em inglês pronta para o fornecedor
+                        </div>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyWhatsAppSummary(false)}
+                      className="w-full px-3 py-2 flex items-start gap-2.5 hover:bg-slate-50 transition-colors text-left cursor-pointer"
+                    >
+                      <MessageSquareText size={15} className="text-emerald-600 shrink-0 mt-0.5" />
+                      <div>
+                        <div className="text-xs font-semibold text-slate-800">Copiar Resumo WhatsApp</div>
+                        <div className="text-[11px] text-slate-500">
+                          Texto pronto a colar para o cliente (sem custos)
+                        </div>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleExportExcelCsv}
+                      className="w-full px-3 py-2 flex items-start gap-2.5 hover:bg-slate-50 transition-colors text-left cursor-pointer"
+                    >
+                      <FileSpreadsheet size={15} className="text-[#3e83b8] shrink-0 mt-0.5" />
+                      <div>
+                        <div className="text-xs font-semibold text-slate-800">Folha de Cálculo Excel (.csv)</div>
+                        <div className="text-[11px] text-slate-500">
+                          Cronograma, custos e documentos para Excel / Sheets
+                        </div>
+                      </div>
+                    </button>
+
+                    <div className="my-1 border-t border-slate-100" />
+                    <div className="px-3 py-1 text-[11px] font-semibold text-slate-400">
+                      Outros Formatos
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleExportCalendarIcs}
+                      className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-slate-50 transition-colors text-left cursor-pointer text-xs text-slate-700"
+                    >
+                      <Calendar size={14} className="text-slate-500 shrink-0" />
+                      <span>Datas no Calendário (.ics)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyWhatsAppSummary(true)}
+                      className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-slate-50 transition-colors text-left cursor-pointer text-xs text-slate-700"
+                    >
+                      <MessageSquareText size={14} className="text-slate-500 shrink-0" />
+                      <span>WhatsApp Interno (com custos)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleExportMsProjectXml}
+                      className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-slate-50 transition-colors text-left cursor-pointer text-xs text-slate-500"
+                    >
+                      <Download size={14} className="text-slate-400 shrink-0" />
+                      <span>Microsoft Project (.xml)</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <button
                 type="button"
                 onClick={handleExplicitSave}
@@ -325,8 +592,8 @@ export const ProcurementProjectsView: React.FC<ProcurementProjectsViewProps> = (
                 type="button"
                 onClick={() => void handleDeleteCurrentProject()}
                 className="p-2 rounded-lg border border-slate-200 text-slate-500 hover:text-red-700 hover:border-red-200 hover:bg-red-50 transition-colors cursor-pointer"
-                title="Eliminar projeto"
-                aria-label="Eliminar projeto"
+                title="Eliminar projecto"
+                aria-label="Eliminar projecto"
               >
                 <Trash2 size={15} />
               </button>
@@ -403,19 +670,40 @@ export const ProcurementProjectsView: React.FC<ProcurementProjectsViewProps> = (
             </div>
             <div>
               <label className="block text-[11px] font-medium text-slate-500 mb-1">Código Rastreio PrimeWay</label>
-              <input
-                type="text"
-                value={draftProject.trackingCode || ''}
-                onChange={(e) =>
-                  handleDraftChange({
-                    ...draftProject,
-                    trackingCode: e.target.value,
-                    updatedAt: new Date().toISOString(),
-                  })
-                }
-                placeholder="PW-MZ-..."
-                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono"
-              />
+              <div className="flex items-center gap-1">
+                <input
+                  type="text"
+                  value={draftProject.trackingCode || ''}
+                  onChange={(e) =>
+                    handleDraftChange({
+                      ...draftProject,
+                      trackingCode: e.target.value,
+                      updatedAt: new Date().toISOString(),
+                    })
+                  }
+                  placeholder="PW-2026-..."
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono"
+                />
+                {draftProject.trackingCode && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const code = draftProject.trackingCode!.trim().toUpperCase();
+                      const url = `${window.location.origin}/?track=${encodeURIComponent(code)}`;
+                      try {
+                        await navigator.clipboard.writeText(url);
+                        toastSuccess(`Link público de rastreio (${code}) copiado para enviar ao cliente.`);
+                      } catch {
+                        toastInfo(url);
+                      }
+                    }}
+                    className="p-1.5 rounded-lg border border-slate-200 text-[#3e83b8] hover:bg-slate-50 shrink-0 cursor-pointer"
+                    title="Copiar link público de rastreio para enviar ao cliente"
+                  >
+                    <Share2 size={14} />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -538,14 +826,13 @@ export const ProcurementProjectsView: React.FC<ProcurementProjectsViewProps> = (
             onLockBaseline={() => {
               const locked = lockProjectBaseline(draftProject);
               handleDraftChange(locked);
-              toastSuccess('Baseline 0 atualizada com as datas e custos atuais.');
+              toastSuccess('Baseline 0 actualizada com as datas e custos actuais.');
             }}
             onApplyPert={() => {
               const applied = applyPertDurations(draftProject);
               handleDraftChange(applied);
-              toastSuccess('Durações atualizadas com a estimativa ponderada PERT (O + 4M + P) / 6.');
+              toastSuccess('Durações actualizadas com a estimativa ponderada PERT (O + 4M + P) / 6.');
             }}
-            onExportXml={handleExportMsProjectXml}
           />
         )}
 
@@ -562,6 +849,23 @@ export const ProcurementProjectsView: React.FC<ProcurementProjectsViewProps> = (
             onChangeProject={handleDraftChange}
           />
         )}
+
+        {/* Branded PrimeWay PDF / Print Report Modal */}
+        <ProcurementReportPdfModal
+          isOpen={showPdfModal}
+          computed={activeComputed}
+          onClose={() => setShowPdfModal(false)}
+        />
+
+        {/* English Purchase Order (PO) PDF Modal for China Supplier */}
+        <PurchaseOrderPdfModal
+          isOpen={showPoModal}
+          onClose={() => setShowPoModal(false)}
+          project={draftProject}
+          proposal={proposals.find((p) => p.id === draftProject.proposalId) || null}
+          suppliers={suppliers}
+          contacts={contacts}
+        />
       </div>
     );
   }
@@ -576,7 +880,7 @@ export const ProcurementProjectsView: React.FC<ProcurementProjectsViewProps> = (
         <div>
           <h1 className="text-xl font-bold text-[#16263c] flex items-center gap-2">
             <FolderKanban size={20} className="text-[#b94f22]" />
-            Gestão de Projetos de Procurement
+            Gestão de Projectos de Procurement
           </h1>
           <p className="text-xs text-slate-500 mt-1">
             Controlo operacional pós-proposta (China → Moçambique) com motor CPM, caminho crítico, estimativa PERT, Baseline 0 e checklist documental.
@@ -593,16 +897,16 @@ export const ProcurementProjectsView: React.FC<ProcurementProjectsViewProps> = (
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#b94f22] hover:bg-[#9c401a] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
         >
           <Plus size={15} />
-          <span>Novo Projeto</span>
+          <span>Novo Projecto</span>
         </button>
       </div>
 
       {/* Portfolio KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <p className="text-xs text-slate-500">Operações Ativas</p>
+          <p className="text-xs text-slate-500">Operações Activas</p>
           <p className="text-2xl font-bold text-[#16263c] tabular-nums mt-1">{portfolioMetrics.active}</p>
-          <p className="text-[11px] text-slate-400 mt-0.5">{projects.length} projetos no total</p>
+          <p className="text-[11px] text-slate-400 mt-0.5">{projects.length} projectos no total</p>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <p className="text-xs text-slate-500">Em Risco / Atraso vs. Baseline</p>
@@ -679,9 +983,9 @@ export const ProcurementProjectsView: React.FC<ProcurementProjectsViewProps> = (
       {filteredPortfolio.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-xl p-12 text-center space-y-3">
           <Ship size={28} className="mx-auto text-slate-300" />
-          <h3 className="text-sm font-bold text-slate-800">Nenhum projeto encontrado</h3>
+          <h3 className="text-sm font-bold text-slate-800">Nenhum projecto encontrado</h3>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
-            Converta uma Proposta Comercial aprovada em Projeto de Procurement ou inicie a partir de um modelo FCL, LCL, Aéreo ou Viatura.
+            Converta uma Proposta Comercial aprovada em Projecto de Procurement ou inicie a partir de um modelo FCL, LCL, Aéreo ou Viatura.
           </p>
           <button
             type="button"
@@ -689,7 +993,7 @@ export const ProcurementProjectsView: React.FC<ProcurementProjectsViewProps> = (
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#16263c] hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
           >
             <Plus size={14} />
-            <span>Criar Primeiro Projeto</span>
+            <span>Criar Primeiro Projecto</span>
           </button>
         </div>
       ) : (
@@ -698,7 +1002,7 @@ export const ProcurementProjectsView: React.FC<ProcurementProjectsViewProps> = (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-600">
-                  <th className="px-4 py-3">Projeto & Cliente</th>
+                  <th className="px-4 py-3">Projecto & Cliente</th>
                   <th className="px-3 py-3">Modalidade / Rota</th>
                   <th className="px-3 py-3">Estado</th>
                   <th className="px-3 py-3 text-right">Avanço</th>
@@ -790,7 +1094,7 @@ export const ProcurementProjectsView: React.FC<ProcurementProjectsViewProps> = (
           <div className="bg-white border border-slate-200 rounded-xl max-w-xl w-full overflow-hidden shadow-xl">
             <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-bold text-[#16263c]">Novo Projeto de Procurement</h3>
+                <h3 className="text-sm font-bold text-[#16263c]">Novo Projecto de Procurement</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Gera automaticamente o cronograma CPM/PERT, dependências e checklist documental.
                 </p>
@@ -845,7 +1149,7 @@ export const ProcurementProjectsView: React.FC<ProcurementProjectsViewProps> = (
                     <>
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                          Selecionar Proposta Comercial
+                          Seleccionar Proposta Comercial
                         </label>
                         <select
                           required
@@ -916,7 +1220,7 @@ export const ProcurementProjectsView: React.FC<ProcurementProjectsViewProps> = (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="sm:col-span-2">
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Nome da Operação / Projeto *
+                      Nome da Operação / Projecto *
                     </label>
                     <input
                       type="text"
@@ -1041,7 +1345,7 @@ export const ProcurementProjectsView: React.FC<ProcurementProjectsViewProps> = (
                   disabled={createSource === 'proposal' && !selectedProposalId}
                   className="px-4 py-2 rounded-lg bg-[#b94f22] hover:bg-[#9c401a] text-white font-semibold disabled:opacity-40 cursor-pointer"
                 >
-                  Criar Projeto & Fixar Baseline 0
+                  Criar Projecto & Fixar Baseline 0
                 </button>
               </div>
             </form>

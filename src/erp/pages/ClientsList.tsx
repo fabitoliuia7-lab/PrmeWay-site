@@ -109,7 +109,7 @@ export default function ClientsList() {
                   'Email',
                   'Telefone',
                   'Cidade',
-                  'Setor',
+                  'Sector',
                   'Status',
                   'Canal de Aquisição',
                   'Detalhe do Canal',
@@ -204,7 +204,7 @@ export default function ClientsList() {
               <thead>
                 <tr className="text-[10px] uppercase text-slate-400 font-bold bg-slate-50 border-b border-slate-100">
                   <th className="px-5 py-3">Cliente</th>
-                  <th className="px-5 py-3">Contato</th>
+                  <th className="px-5 py-3">Contacto</th>
                   <th className="px-5 py-3">Vendedor &amp; Origem</th>
                   <th className="px-5 py-3">Sourcing</th>
                   <th className="px-5 py-3 text-right">Status</th>
@@ -260,7 +260,15 @@ export default function ClientsList() {
                                 ? 'bg-rose-100 text-rose-700'
                                 : 'bg-slate-100 text-slate-600'
                         }`}>
-                          {client.status === 'Active' ? 'ATIVO' : client.status === 'Lead' ? 'LEAD' : (client.status || 'INATIVO').toUpperCase()}
+                          {client.status === 'Active' || client.status === 'Ativo'
+                            ? 'ACTIVO'
+                            : client.status === 'Inativo'
+                              ? 'INACTIVO'
+                              : client.status === 'Em Contato'
+                                ? 'EM CONTACTO'
+                                : client.status === 'Lead'
+                                  ? 'LEAD'
+                                  : (client.status || 'INACTIVO').toUpperCase()}
                         </span>
                       </td>
                       <td className="px-5 py-3 text-right">

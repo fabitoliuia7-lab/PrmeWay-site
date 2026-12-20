@@ -181,7 +181,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
               disabled={isSyncingCrm}
               onClick={() => void onSyncWithCrm()}
               className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#16263c] text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
-              title="Puxar clientes recentes do ERP CRM e atualizar vínculos"
+              title="Puxar clientes recentes do ERP CRM e actualizar vínculos"
             >
               <RefreshCw size={14} className={isSyncingCrm ? 'animate-spin text-[#3e83b8]' : 'text-[#3e83b8]'} />
               Sincronizar CRM
@@ -602,7 +602,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                   type="submit"
                   className="btn-modern-primary !py-2.5 px-6 text-xs font-bold uppercase tracking-wider cursor-pointer"
                 >
-                  {editingClient ? 'Atualizar e Sincronizar' : 'Guardar e Sincronizar'}
+                  {editingClient ? 'Actualizar e Sincronizar' : 'Guardar e Sincronizar'}
                 </button>
               </div>
             </form>

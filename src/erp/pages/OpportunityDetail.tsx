@@ -126,7 +126,7 @@ export default function OpportunityDetail({ id }: OpportunityDetailProps) {
       }
     } catch (err) {
       logErpFirestoreError(err, isNew ? ErpOperationType.CREATE : ErpOperationType.UPDATE, `opportunities/${id}`);
-      setErrorMsg('Erro ao salvar oportunidade.');
+      setErrorMsg('Erro ao guardar oportunidade.');
     } finally {
       setSaving(false);
     }
@@ -143,7 +143,7 @@ export default function OpportunityDetail({ id }: OpportunityDetailProps) {
       navigate('/opportunities');
     } catch (err) {
       logErpFirestoreError(err, ErpOperationType.DELETE, `opportunities/${id}`);
-      setErrorMsg('Erro ao excluir oportunidade.');
+      setErrorMsg('Erro ao eliminar oportunidade.');
     }
   };
 
@@ -191,7 +191,7 @@ export default function OpportunityDetail({ id }: OpportunityDetailProps) {
                   ? 'bg-rose-600 text-white border-rose-600 hover:bg-rose-700'
                   : 'text-rose-600 hover:bg-rose-50 border-transparent hover:border-rose-100'
               }`}
-              title="Excluir Oportunidade"
+              title="Eliminar Oportunidade"
             >
               <Trash2 className="w-4 h-4" />
               {confirmDelete ? 'Confirmar Exclusão' : ''}
@@ -222,7 +222,7 @@ export default function OpportunityDetail({ id }: OpportunityDetailProps) {
               onChange={e => setFormData({ ...formData, clientId: e.target.value })}
               className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-sm"
             >
-              <option value="" disabled>Selecione um cliente...</option>
+              <option value="" disabled>Seleccione um cliente...</option>
               {clients.map(c => (
                 <option key={c.id} value={c.id}>{c.name} {c.company ? `(${c.company})` : ''}</option>
               ))}
@@ -357,7 +357,7 @@ export default function OpportunityDetail({ id }: OpportunityDetailProps) {
             className="flex items-center gap-2 bg-[#16263c] text-white px-8 py-3 rounded-md font-semibold text-sm hover:bg-[#233856] transition-colors disabled:opacity-50 cursor-pointer"
           >
             <Save className="w-4 h-4" />
-            {saving ? 'SALVANDO...' : 'SALVAR OPORTUNIDADE'}
+            {saving ? 'A GUARDAR...' : 'GUARDAR OPORTUNIDADE'}
           </button>
         </div>
       </form>

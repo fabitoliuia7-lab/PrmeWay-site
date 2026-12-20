@@ -183,7 +183,7 @@ export const CommercialProposalPdfModal: React.FC<CommercialProposalPdfModalProp
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#b94f22] hover:bg-[#a0431c] disabled:opacity-60 text-white text-xs font-bold transition-colors shadow-sm cursor-pointer"
             >
               {downloading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-              <span>{downloading ? 'A gerar PDF...' : 'Baixar PDF (A4)'}</span>
+              <span>{downloading ? 'A gerar PDF...' : 'Transferir PDF (A4)'}</span>
             </button>
 
             <button
@@ -257,7 +257,7 @@ export const CommercialProposalPdfModal: React.FC<CommercialProposalPdfModalProp
             {/* Proposal Title Banner */}
             <div className="bg-[#16263c]/[0.04] border-l-4 border-[#b94f22] px-4 py-2.5 rounded-r-lg">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                Referência / Objeto da Proposta
+                Referência / Objecto da Proposta
               </div>
               <div className="text-sm font-bold text-[#16263c] mt-0.5">
                 {proposal.title}
@@ -429,7 +429,7 @@ export const CommercialProposalPdfModal: React.FC<CommercialProposalPdfModalProp
                   <div className="text-[10px] text-slate-500 pt-1">
                     {proposal.includeCustomsTaxes
                       ? 'Impostos aduaneiros incluídos no valor total desta proposta (rateio pro-rata do frete e seguro por valor FOB).'
-                      : 'Estimativa informativa não incluída no total faturado; o pagamento às Alfândegas ocorre no desembaraço.'}
+                      : 'Estimativa informativa não incluída no total facturado; o pagamento às Alfândegas ocorre no desembaraço.'}
                   </div>
                 </div>
 

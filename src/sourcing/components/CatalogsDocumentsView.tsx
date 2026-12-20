@@ -147,8 +147,8 @@ export const CatalogsDocumentsView: React.FC<CatalogsDocumentsViewProps> = ({
               <option value="catalogo">Catálogo PDF de Produtos</option>
               <option value="ficha_tecnica">Ficha Técnica / Spec Sheet</option>
               <option value="licenca">Licença Comercial / Alvará Chinês</option>
-              <option value="inspecao">Relatório de Inspeção / Teste</option>
-              <option value="proforma">Fatura Proforma (P/I)</option>
+              <option value="inspecao">Relatório de Inspecção / Teste</option>
+              <option value="proforma">Factura Proforma (P/I)</option>
               <option value="outro">Outro</option>
             </select>
           </div>
@@ -219,9 +219,9 @@ export const CatalogsDocumentsView: React.FC<CatalogsDocumentsViewProps> = ({
                   <button
                     onClick={async () => {
                       const ok = await confirm({
-                        title: 'Excluir Documento',
-                        message: `Deseja excluir o documento ${doc.id} (${doc.title})?`,
-                        confirmLabel: 'Excluir',
+                        title: 'Eliminar Documento',
+                        message: `Deseja eliminar o documento ${doc.id} (${doc.title})?`,
+                        confirmLabel: 'Eliminar',
                         tone: 'danger',
                       });
                       if (ok) {
@@ -290,7 +290,7 @@ export const CatalogsDocumentsView: React.FC<CatalogsDocumentsViewProps> = ({
                     <option value="catalogo">Catálogo</option>
                     <option value="ficha_tecnica">Ficha Técnica</option>
                     <option value="licenca">Licença / Alvará</option>
-                    <option value="inspecao">Inspeção / Teste</option>
+                    <option value="inspecao">Inspecção / Teste</option>
                     <option value="proforma">Proforma Invoice</option>
                     <option value="outro">Outro</option>
                   </select>
