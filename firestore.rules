@@ -243,7 +243,7 @@ service cloud.firestore {
              data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64 &&
              (!data.keys().hasAny(['indicativePrice']) || (data.indicativePrice is number && data.indicativePrice >= 0)) &&
              (!data.keys().hasAny(['currency']) || data.currency in ['USD', 'CNY', 'MZN']) &&
-             (!data.keys().hasAny(['priceUnit']) || data.priceUnit in ['unidade', 'metro', 'kg', 'caixa', 'set', 'par']) &&
+             (!data.keys().hasAny(['priceUnit']) || data.priceUnit in ['unidade', 'rolo', 'metro', 'm2', 'kg', 'caixa', 'set', 'par']) &&
              (!data.keys().hasAny(['moq']) || (data.moq is number && data.moq >= 0)) &&
              (!data.keys().hasAny(['defaultSupplierId']) || (data.defaultSupplierId is string && data.defaultSupplierId.size() <= 128)) &&
              (!data.keys().hasAny(['variants']) || (
@@ -277,7 +277,7 @@ service cloud.firestore {
              (!data.keys().hasAny(['supplierRef']) || (data.supplierRef is string && data.supplierRef.size() <= 150)) &&
              data.indicativePrice is number && data.indicativePrice >= 0 &&
              data.currency in ['USD', 'CNY', 'MZN'] &&
-             (!data.keys().hasAny(['priceUnit']) || data.priceUnit in ['unidade', 'metro', 'kg', 'caixa', 'set', 'par']) &&
+             (!data.keys().hasAny(['priceUnit']) || data.priceUnit in ['unidade', 'rolo', 'metro', 'm2', 'kg', 'caixa', 'set', 'par']) &&
              (!data.keys().hasAny(['moq']) || (data.moq is number && data.moq >= 0)) &&
              (!data.keys().hasAny(['monthlyCapacity']) || (data.monthlyCapacity is string && data.monthlyCapacity.size() <= 200)) &&
              (!data.keys().hasAny(['leadTimeDays']) || (data.leadTimeDays is number && data.leadTimeDays >= 0)) &&

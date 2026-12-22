@@ -88,7 +88,7 @@ export interface ProductItem {
 
 export type CurrencyType = 'USD' | 'CNY' | 'MZN';
 export type IncotermType = 'EXW' | 'FOB' | 'CIF' | 'DDP';
-export type PriceUnit = 'unidade' | 'metro' | 'kg' | 'caixa' | 'set' | 'par';
+export type PriceUnit = 'unidade' | 'rolo' | 'metro' | 'm2' | 'kg' | 'caixa' | 'set' | 'par';
 
 export interface ProductSupplierRelation {
   id: string; // REL-0001

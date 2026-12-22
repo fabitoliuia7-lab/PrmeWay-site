@@ -874,7 +874,7 @@ export function sanitizeContactForFirestore(c: SupplierContact): SupplierContact
 export function sanitizeProductForFirestore(p: ProductItem): ProductItem {
   const allowedStatus = ['ativo', 'em_desenvolvimento', 'descontinuado'];
   const allowedCurrencies = ['USD', 'CNY', 'MZN'];
-  const allowedUnits = ['unidade', 'metro', 'kg', 'caixa', 'set', 'par'];
+  const allowedUnits = ['unidade', 'rolo', 'metro', 'm2', 'kg', 'caixa', 'set', 'par'];
   const cleanImages = (p.images || [])
     .filter(img => typeof img === 'string' && img.length > 0 && img.length <= 350000 && (img.startsWith('http://') || img.startsWith('https://') || img.startsWith('data:image/')))
     .slice(0, 5);
@@ -953,7 +953,7 @@ export function sanitizeProductForFirestore(p: ProductItem): ProductItem {
 
 export function sanitizeRelationForFirestore(r: ProductSupplierRelation): ProductSupplierRelation {
   const allowedCurrencies = ['USD', 'CNY', 'MZN'];
-  const allowedUnits = ['unidade', 'metro', 'kg', 'caixa', 'set', 'par'];
+  const allowedUnits = ['unidade', 'rolo', 'metro', 'm2', 'kg', 'caixa', 'set', 'par'];
   const allowedIncoterms = ['EXW', 'FOB', 'CIF', 'DDP'];
 
   return stripUndefined({

@@ -159,7 +159,7 @@
         "createdAt": { "type": "string", "maxLength": 64 },
         "indicativePrice": { "type": "number" },
         "currency": { "type": "string", "enum": ["USD", "CNY", "MZN"] },
-        "priceUnit": { "type": "string", "enum": ["unidade", "metro", "kg", "caixa", "set", "par"] },
+        "priceUnit": { "type": "string", "enum": ["unidade", "rolo", "metro", "m2", "kg", "caixa", "set", "par"] },
         "moq": { "type": "number" },
         "defaultSupplierId": { "type": "string", "maxLength": 128 },
         "variants": { "type": "array", "description": "Bounded list (0-50) of size/color/spec variants sharing this parent product's HS code and core specifications." }
@@ -177,7 +177,7 @@
         "supplierRef": { "type": "string", "maxLength": 150 },
         "indicativePrice": { "type": "number" },
         "currency": { "type": "string", "enum": ["USD", "CNY", "MZN"] },
-        "priceUnit": { "type": "string", "enum": ["unidade", "metro", "kg", "caixa", "set", "par"] },
+        "priceUnit": { "type": "string", "enum": ["unidade", "rolo", "metro", "m2", "kg", "caixa", "set", "par"] },
         "moq": { "type": "number" },
         "monthlyCapacity": { "type": "string", "maxLength": 200 },
         "leadTimeDays": { "type": "number" },

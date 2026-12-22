@@ -2081,6 +2081,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-medium"
                     >
                       <option value="unidade">Unidade (pcs)</option>
+                      <option value="rolo">Rolo (roll)</option>
                       <option value="caixa">Caixa (box)</option>
                       <option value="metro">Metro (m)</option>
                       <option value="m2">Metro² (m²)</option>
@@ -2495,11 +2496,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     onChange={e => setRelationForm({ ...relationForm, priceUnit: e.target.value as PriceUnit })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
                   >
-                    <option value="unidade">Unidade</option>
-                    <option value="caixa">Caixa</option>
-                    <option value="metro">Metro</option>
-                    <option value="kg">Kg</option>
-                    <option value="set">Set / Conjunto</option>
+                    <option value="unidade">Unidade (pcs)</option>
+                    <option value="rolo">Rolo (roll)</option>
+                    <option value="caixa">Caixa (box)</option>
+                    <option value="metro">Metro (m)</option>
+                    <option value="m2">Metro² (m²)</option>
+                    <option value="kg">Quilograma (kg)</option>
+                    <option value="set">Conjunto (set)</option>
+                    <option value="par">Par (pair)</option>
                   </select>
                 </div>
 
@@ -2705,6 +2709,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-medium"
                   >
                     <option value="unidade">Unidade (pcs)</option>
+                    <option value="rolo">Rolo (roll)</option>
                     <option value="caixa">Caixa (box)</option>
                     <option value="metro">Metro (m)</option>
                     <option value="m2">Metro² (m²)</option>

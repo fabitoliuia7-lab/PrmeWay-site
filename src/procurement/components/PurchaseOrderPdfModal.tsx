@@ -242,12 +242,23 @@ export const PurchaseOrderPdfModal: React.FC<PurchaseOrderPdfModalProps> = ({
         variant?.spec || '',
         selectedPoCatalogProduct.material || '',
       ].filter(Boolean);
+      const unitMap: Record<string, string> = {
+        unidade: 'pcs',
+        rolo: 'roll',
+        caixa: 'box',
+        metro: 'm',
+        m2: 'm²',
+        kg: 'kg',
+        set: 'set',
+        par: 'pair',
+      };
+      const rawUnit = selectedPoCatalogProduct.priceUnit || 'unidade';
       return {
         id: `line-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         description: variant ? `${baseEnName} — ${variant.label}` : baseEnName,
         hsCode: selectedPoCatalogProduct.hsCode || '',
         quantity: variant?.moq || selectedPoCatalogProduct.moq || 1,
-        unit: selectedPoCatalogProduct.priceUnit || 'pcs',
+        unit: unitMap[rawUnit] || rawUnit,
         unitPriceUSD: variant
           ? Number(variant.indicativePrice) || 0
           : Number(selectedPoCatalogProduct.indicativePrice) || 0,
