@@ -12,7 +12,7 @@ import {
 import { jsPDF } from 'jspdf';
 import { logoBase64 } from '../../logoBase64';
 import { useUiFeedback } from '../../components/UiFeedbackContext';
-import type { CommercialProposal, Supplier, SupplierContact } from '../../sourcing/types';
+import type { CommercialProposal, ProductItem, Supplier, SupplierContact } from '../../sourcing/types';
 import type { ProcurementProject } from '../types';
 
 export interface PoLineItem {
@@ -30,6 +30,7 @@ interface PurchaseOrderPdfModalProps {
   onClose: () => void;
   project?: ProcurementProject | null;
   proposal?: CommercialProposal | null;
+  products?: ProductItem[];
   suppliers?: Supplier[];
   contacts?: SupplierContact[];
 }
@@ -46,12 +47,15 @@ export const PurchaseOrderPdfModal: React.FC<PurchaseOrderPdfModalProps> = ({
   onClose,
   project,
   proposal,
+  products = [],
   suppliers = [],
   contacts = [],
 }) => {
   const { toastSuccess, toastError } = useUiFeedback();
   const [downloading, setDownloading] = useState(false);
   const [showEditor, setShowEditor] = useState(true);
+  const [selectedCatalogProductId, setSelectedCatalogProductId] = useState('');
+  const [selectedCatalogVariantId, setSelectedCatalogVariantId] = useState('');
 
   const matchedSupplier = useMemo(() => {
     const name = (project?.supplierName || '').trim().toLowerCase();
@@ -220,6 +224,58 @@ export const PurchaseOrderPdfModal: React.FC<PurchaseOrderPdfModalProps> = ({
 
   const handleRemoveItem = (id: string) => {
     setItems((prev) => (prev.length > 1 ? prev.filter((it) => it.id !== id) : prev));
+  };
+
+  const selectedPoCatalogProduct = useMemo(
+    () => products.find((p) => p.id === selectedCatalogProductId) || null,
+    [products, selectedCatalogProductId]
+  );
+
+  const handleAddFromCatalog = () => {
+    if (!selectedPoCatalogProduct) return;
+    const variants = selectedPoCatalogProduct.variants || [];
+    const baseEnName = selectedPoCatalogProduct.nameEn?.trim() || selectedPoCatalogProduct.namePt;
+
+    const toLine = (variant?: (typeof variants)[number]): PoLineItem => {
+      const specsParts = [
+        variant?.sku ? `SKU: ${variant.sku}` : '',
+        variant?.spec || '',
+        selectedPoCatalogProduct.material || '',
+      ].filter(Boolean);
+      return {
+        id: `line-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        description: variant ? `${baseEnName} — ${variant.label}` : baseEnName,
+        hsCode: selectedPoCatalogProduct.hsCode || '',
+        quantity: variant?.moq || selectedPoCatalogProduct.moq || 1,
+        unit: selectedPoCatalogProduct.priceUnit || 'pcs',
+        unitPriceUSD: variant
+          ? Number(variant.indicativePrice) || 0
+          : Number(selectedPoCatalogProduct.indicativePrice) || 0,
+        specs: specsParts.join(' · '),
+      };
+    };
+
+    let added: PoLineItem[] = [];
+    if (variants.length > 0) {
+      if (selectedCatalogVariantId === '__ALL__') {
+        added = variants.map((v) => toLine(v));
+      } else {
+        const chosen = variants.find((v) => v.id === selectedCatalogVariantId) || variants[0];
+        added = [toLine(chosen)];
+      }
+    } else {
+      added = [toLine()];
+    }
+
+    setItems((prev) => {
+      const isPlaceholder =
+        prev.length === 1 &&
+        prev[0].unitPriceUSD === 0 &&
+        (!prev[0].description.trim() || prev[0].description.startsWith('Commercial Goods'));
+      return isPlaceholder ? added : [...prev, ...added];
+    });
+    setSelectedCatalogProductId('');
+    setSelectedCatalogVariantId('');
   };
 
   const renderNonLatinLineToPng = (text: string, fontSizePt: number, colorHex: string) => {
@@ -949,17 +1005,68 @@ export const PurchaseOrderPdfModal: React.FC<PurchaseOrderPdfModalProps> = ({
 
               {/* Editable PO Line Items */}
               <div className="space-y-2 pt-2 border-t border-slate-100">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
                     Order Line Items ({items.length})
                   </span>
-                  <button
-                    type="button"
-                    onClick={handleAddItem}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-[#16263c] cursor-pointer"
-                  >
-                    <Plus size={12} /> Add Line
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {products.length > 0 && (
+                      <>
+                        <select
+                          value={selectedCatalogProductId}
+                          onChange={(e) => {
+                            const pid = e.target.value;
+                            setSelectedCatalogProductId(pid);
+                            const prod = products.find((p) => p.id === pid);
+                            setSelectedCatalogVariantId(prod?.variants?.[0]?.id || '');
+                          }}
+                          className="px-2 py-1 text-xs border border-slate-200 rounded-md bg-slate-50 text-slate-700 max-w-[200px]"
+                        >
+                          <option value="">Add from Catalog...</option>
+                          {products.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.nameEn || p.namePt}
+                              {p.variants && p.variants.length > 0 ? ` [${p.variants.length} var.]` : ''}
+                            </option>
+                          ))}
+                        </select>
+                        {selectedPoCatalogProduct && (selectedPoCatalogProduct.variants?.length || 0) > 0 && (
+                          <select
+                            value={selectedCatalogVariantId}
+                            onChange={(e) => setSelectedCatalogVariantId(e.target.value)}
+                            className="px-2 py-1 text-xs border border-amber-300 rounded-md bg-amber-50/70 text-slate-800 max-w-[200px]"
+                          >
+                            {(selectedPoCatalogProduct.variants || []).map((v) => (
+                              <option key={v.id} value={v.id}>
+                                {v.label} (${Number(v.indicativePrice).toFixed(2)})
+                              </option>
+                            ))}
+                            {(selectedPoCatalogProduct.variants?.length || 0) > 1 && (
+                              <option value="__ALL__">
+                                + All {selectedPoCatalogProduct.variants?.length} variants
+                              </option>
+                            )}
+                          </select>
+                        )}
+                        {selectedPoCatalogProduct && (
+                          <button
+                            type="button"
+                            onClick={handleAddFromCatalog}
+                            className="px-2.5 py-1 rounded-md bg-[#16263c] hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                          >
+                            Insert
+                          </button>
+                        )}
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleAddItem}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-[#16263c] cursor-pointer whitespace-nowrap"
+                    >
+                      <Plus size={12} /> Add Blank Line
+                    </button>
+                  </div>
                 </div>
                 <div className="space-y-2">
                   {items.map((it) => (

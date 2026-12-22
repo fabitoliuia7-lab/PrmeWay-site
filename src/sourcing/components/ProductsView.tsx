@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { 
   ProductItem, 
+  ProductVariant,
   Supplier, 
   ProductSupplierRelation, 
   CurrencyType, 
@@ -41,6 +42,7 @@ import {
 import { generateNextId } from '../idGenerator';
 import { obterTaxasPauta } from '../../pautaAduaneira';
 import { PautaHsAutocomplete } from './PautaHsAutocomplete';
+import { ProductVariantsEditor } from './ProductVariantsEditor';
 import {
   classifyProductHsViaApi,
   translateSourcingProductViaApi,
@@ -126,7 +128,7 @@ interface ProductsViewProps {
   onDeleteProduct: (productId: string) => void;
   onSaveRelation: (relation: ProductSupplierRelation) => void;
   onDeleteRelation: (relationId: string) => void;
-  onSendToCalculator: (product: ProductItem, relation?: ProductSupplierRelation) => void;
+  onSendToCalculator: (product: ProductItem, relation?: ProductSupplierRelation, variant?: ProductVariant) => void;
 }
 
 export const ProductsView: React.FC<ProductsViewProps> = ({
@@ -176,7 +178,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     currency: 'USD',
     priceUnit: 'unidade',
     moq: 1,
-    defaultSupplierId: ''
+    defaultSupplierId: '',
+    variants: []
   });
   const [pautaFeedback, setPautaFeedback] = useState<string>('');
   const [isClassifyingHs, setIsClassifyingHs] = useState(false);
@@ -249,7 +252,15 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         p.category.toLowerCase().includes(search) ||
         p.material.toLowerCase().includes(search) ||
         p.hsCode.toLowerCase().includes(search) ||
-        p.keywords.some(k => k.toLowerCase().includes(search));
+        p.keywords.some(k => k.toLowerCase().includes(search)) ||
+        (p.variants || []).some(
+          v =>
+            v.label.toLowerCase().includes(search) ||
+            (v.size || '').toLowerCase().includes(search) ||
+            (v.color || '').toLowerCase().includes(search) ||
+            (v.spec || '').toLowerCase().includes(search) ||
+            (v.sku || '').toLowerCase().includes(search)
+        );
 
       const matchCategory = selectedCategory === 'todas' || p.category === selectedCategory;
       const matchStatus = selectedStatus === 'todos' || p.status === selectedStatus;
@@ -285,7 +296,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       currency: 'USD',
       priceUnit: 'unidade',
       moq: 10,
-      defaultSupplierId: suppliers[0]?.id || ''
+      defaultSupplierId: suppliers[0]?.id || '',
+      variants: []
     });
     setPautaFeedback('');
     setAiHsResult(null);
@@ -293,6 +305,29 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     setKeywordInput('');
     setImageUrlInput('');
     setIsProductModalOpen(true);
+  };
+
+  // Duplicate Existing Product into a New Product Draft
+  const handleDuplicateProduct = (prod: ProductItem) => {
+    const nextId = generateNextId('PROD', products);
+    const cleanImages = (prod.images || []).filter(img => img && img.trim() !== '' && img !== '/IMG-20260215-WA0003.jpg');
+    setEditingProduct(null);
+    setProductForm({
+      ...prod,
+      id: nextId,
+      namePt: `${prod.namePt} (Cópia)`,
+      nameEn: prod.nameEn ? `${prod.nameEn} (Copy)` : '',
+      images: cleanImages,
+      variants: (prod.variants || []).map(v => ({ ...v })),
+      createdAt: new Date().toISOString(),
+    });
+    setPautaFeedback('');
+    setAiHsResult(null);
+    setAiTranslation(null);
+    setKeywordInput('');
+    setImageUrlInput('');
+    setIsProductModalOpen(true);
+    toastSuccess(`Cópia de ${prod.id} preparada — ajuste os detalhes e guarde.`);
   };
 
   // Open Edit Product Modal
@@ -316,7 +351,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       currency: prod.currency ?? bestRel?.currency ?? 'USD',
       priceUnit: prod.priceUnit ?? bestRel?.priceUnit ?? 'unidade',
       moq: prod.moq ?? bestRel?.moq ?? 10,
-      defaultSupplierId: prod.defaultSupplierId ?? bestRel?.supplierId ?? (suppliers[0]?.id || '')
+      defaultSupplierId: prod.defaultSupplierId ?? bestRel?.supplierId ?? (suppliers[0]?.id || ''),
+      variants: (prod.variants || []).map(v => ({ ...v })),
     });
     setPautaFeedback('');
     setAiHsResult(null);
@@ -531,7 +567,20 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       moq: productForm.moq !== undefined && !isNaN(Number(productForm.moq))
         ? Number(productForm.moq) 
         : 1,
-      defaultSupplierId: productForm.defaultSupplierId || undefined
+      defaultSupplierId: productForm.defaultSupplierId || undefined,
+      variants: (productForm.variants || []).map((v, idx) => ({
+        ...v,
+        id: v.id || `VAR-${String(idx + 1).padStart(2, '0')}`,
+        label:
+          (v.label || '').trim() ||
+          [v.size?.trim(), v.color?.trim(), v.spec?.trim()].filter(Boolean).join(' · ') ||
+          `Variante ${idx + 1}`,
+        indicativePrice: Math.max(0, Number(v.indicativePrice) || 0),
+        currency: v.currency || (productForm.currency as CurrencyType) || 'USD',
+        moq: v.moq !== undefined ? Math.max(1, Number(v.moq) || 1) : undefined,
+        weightKg: v.weightKg !== undefined ? Math.max(0, Number(v.weightKg) || 0) : undefined,
+        cbmUnit: v.cbmUnit !== undefined ? Math.max(0, Number(v.cbmUnit) || 0) : undefined,
+      })),
     };
 
     onSaveProduct(saved);
@@ -848,10 +897,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   'Peso (kg)',
                   'CBM Unit. (m³)',
                   'Fornecedor Padrão',
+                  'Variantes',
                   'Status',
                 ],
                 filteredProducts.map(prod => {
                   const linkedSup = suppliers.find(s => s.id === prod.defaultSupplierId);
+                  const variantsSummary = (prod.variants || [])
+                    .map(v => `${v.label} (${v.currency || prod.currency || 'USD'} ${v.indicativePrice.toFixed(2)})`)
+                    .join(' | ');
                   return [
                     prod.id,
                     prod.namePt,
@@ -869,6 +922,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     prod.weightKg ?? 0,
                     prod.dimensions?.cbmUnit ?? 0,
                     linkedSup?.companyName || '',
+                    variantsSummary,
                     prod.status,
                   ];
                 })
@@ -966,6 +1020,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               ? [...productRelations].sort((a, b) => a.indicativePrice - b.indicativePrice)[0]
               : null;
 
+            const variants = product.variants || [];
+            const variantPrices = variants.map(v => Number(v.indicativePrice) || 0).filter(p => p > 0);
+            const minVariantPrice = variantPrices.length > 0 ? Math.min(...variantPrices) : 0;
+            const maxVariantPrice = variantPrices.length > 0 ? Math.max(...variantPrices) : 0;
             const effectivePrice = product.indicativePrice ?? bestRelation?.indicativePrice ?? 0;
             const effectiveCurrency = product.currency ?? bestRelation?.currency ?? 'USD';
             const effectiveUnit = product.priceUnit ?? bestRelation?.priceUnit ?? 'unidade';
@@ -1003,6 +1061,15 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
                     <div className="absolute top-3 right-3 flex items-center gap-1 z-10">
                       <button
+                        type="button"
+                        onClick={() => handleDuplicateProduct(product)}
+                        className="w-7 h-7 rounded-lg bg-white/95 text-slate-700 hover:text-corp-blue flex items-center justify-center backdrop-blur-sm shadow transition-colors cursor-pointer"
+                        title="Duplicar Produto"
+                      >
+                        <Copy size={13} />
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => handleOpenEditProduct(product)}
                         className="w-7 h-7 rounded-lg bg-white/95 text-slate-700 hover:text-corp-blue flex items-center justify-center backdrop-blur-sm shadow transition-colors cursor-pointer"
                         title="Editar Produto Completo"
@@ -1010,6 +1077,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         <Edit3 size={13} />
                       </button>
                       <button
+                        type="button"
                         onClick={async () => {
                           const ok = await confirm({
                             title: 'Eliminar Produto',
@@ -1036,6 +1104,19 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       <h3 className="font-bold text-sm text-slate-900 line-clamp-2 leading-snug" title={product.namePt}>
                         {product.namePt}
                       </h3>
+                      {variants.length > 0 && (
+                        <p className="text-[11px] text-slate-500 mt-1 truncate">
+                          <span className="font-semibold text-[#b94f22]">{variants.length} variante{variants.length > 1 ? 's' : ''}</span>
+                          <span aria-hidden="true"> · </span>
+                          <span>
+                            {variants
+                              .slice(0, 3)
+                              .map(v => v.size || v.label)
+                              .join(', ')}
+                            {variants.length > 3 ? ` +${variants.length - 3}` : ''}
+                          </span>
+                        </p>
+                      )}
                     </div>
 
                     {/* Preço, MOQ e fornecedor essenciais */}
@@ -1043,11 +1124,21 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block">
-                            Preço Indicativo (FOB):
+                            {variants.length > 0 && minVariantPrice > 0 ? 'Faixa de Preço (FOB):' : 'Preço Indicativo (FOB):'}
                           </span>
-                          {effectivePrice > 0 ? (
+                          {variants.length > 0 && minVariantPrice > 0 ? (
+                            <div className="flex items-baseline gap-1 mt-0.5 flex-wrap">
+                              <span className="text-base font-black text-emerald-700 font-mono tabular-nums">
+                                {effectiveCurrency} {minVariantPrice.toFixed(2)}
+                                {maxVariantPrice > minVariantPrice ? ` – ${maxVariantPrice.toFixed(2)}` : ''}
+                              </span>
+                              <span className="text-[11px] text-slate-500">
+                                /{effectiveUnit}
+                              </span>
+                            </div>
+                          ) : effectivePrice > 0 ? (
                             <div className="flex items-baseline gap-1 mt-0.5">
-                              <span className="text-base font-black text-emerald-700 font-mono">
+                              <span className="text-base font-black text-emerald-700 font-mono tabular-nums">
                                 {effectiveCurrency} {effectivePrice.toFixed(2)}
                               </span>
                               <span className="text-[11px] text-slate-500">
@@ -1065,7 +1156,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                           <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block">
                             Mínimo (MOQ):
                           </span>
-                          <span className="text-xs font-bold text-slate-800 font-mono block mt-0.5">
+                          <span className="text-xs font-bold text-slate-800 font-mono tabular-nums block mt-0.5">
                             {effectiveMoq} {effectiveUnit}
                           </span>
                         </div>
@@ -1123,6 +1214,42 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       </div>
                     </div>
 
+                    {variants.length > 0 && (
+                      <details className="text-xs border-t border-slate-100 pt-2">
+                        <summary className="cursor-pointer font-semibold text-[#16263c] hover:text-[#b94f22] transition-colors">
+                          Variantes disponíveis ({variants.length})
+                        </summary>
+                        <div className="mt-2 divide-y divide-slate-100 border border-slate-200/80 rounded-lg overflow-hidden">
+                          {variants.map(v => (
+                            <div
+                              key={v.id}
+                              className="px-2.5 py-2 bg-white hover:bg-slate-50 flex items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0">
+                                <div className="font-semibold text-slate-800 truncate" title={v.label}>
+                                  {v.label}
+                                </div>
+                                <div className="text-[10px] text-slate-500 font-mono tabular-nums">
+                                  {v.currency || effectiveCurrency} {v.indicativePrice.toFixed(2)}
+                                  {v.moq ? ` · MOQ ${v.moq}` : ''}
+                                  {v.weightKg ? ` · ${v.weightKg}kg` : ''}
+                                  {v.cbmUnit ? ` · ${v.cbmUnit}m³` : ''}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => onSendToCalculator(product, bestRelation || undefined, v)}
+                                className="px-2 py-1 rounded-md bg-slate-100 hover:bg-[#16263c] text-slate-700 hover:text-white text-[10px] font-semibold transition-colors shrink-0 cursor-pointer whitespace-nowrap"
+                                title={`Simular ${product.namePt} — ${v.label}`}
+                              >
+                                Simular
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </details>
+                    )}
+
                     <details className="text-xs text-slate-500">
                       <summary className="cursor-pointer font-semibold text-slate-700">Detalhes do produto</summary>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 pt-2 leading-relaxed">
@@ -1167,7 +1294,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       {/* Modal: Registar / Editar Produto */}
       {isProductModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-3xl w-full shadow-2xl relative my-8 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-4xl w-full shadow-2xl relative my-8 max-h-[90vh] overflow-y-auto">
             <button
               onClick={() => setIsProductModalOpen(false)}
               className="absolute top-5 right-5 text-slate-400 hover:text-slate-700 bg-slate-100 hover:bg-slate-200 w-8 h-8 rounded-full flex items-center justify-center transition-colors"
@@ -1999,6 +2126,18 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   </select>
                 </div>
               </div>
+
+              {/* 3.5. Variantes do Produto (Tamanhos, Cores & Especificações) */}
+              <ProductVariantsEditor
+                variants={productForm.variants || []}
+                baseCurrency={(productForm.currency as CurrencyType) || 'USD'}
+                basePrice={Number(productForm.indicativePrice) || 0}
+                baseMoq={Number(productForm.moq) || 1}
+                baseWeightKg={Number(productForm.weightKg) || 0}
+                baseCbmUnit={Number(productForm.dimensions?.cbmUnit) || 0}
+                basePriceUnit={(productForm.priceUnit as PriceUnit) || 'unidade'}
+                onChange={nextVariants => setProductForm(prev => ({ ...prev, variants: nextVariants }))}
+              />
 
               {/* 4. Fotografias do Produto (Upload do Dispositivo & URLs) */}
               <div className="space-y-3 p-4 bg-slate-50/80 rounded-2xl border border-slate-200">

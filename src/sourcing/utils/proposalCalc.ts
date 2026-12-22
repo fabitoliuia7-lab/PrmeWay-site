@@ -3,6 +3,8 @@ import type { CommercialProposalItem } from '../types';
 export interface ProposalDraftItem {
   id: string;
   productId?: string;
+  variantId?: string;
+  variantLabel?: string;
   name: string;
   description: string;
   hsCode: string;
@@ -108,6 +110,8 @@ export function calculateProposalTotals(input: ProposalTotalsInput): ProposalTot
     return {
       id: item.id,
       ...(item.productId ? { productId: item.productId } : {}),
+      ...(item.variantId ? { variantId: item.variantId } : {}),
+      ...(item.variantLabel ? { variantLabel: item.variantLabel } : {}),
       name: item.name,
       description: item.description,
       hsCode: item.hsCode,

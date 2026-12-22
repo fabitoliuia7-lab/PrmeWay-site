@@ -42,6 +42,23 @@ export interface ProductDimensions {
 
 export type ProductStatus = 'ativo' | 'em_desenvolvimento' | 'descontinuado';
 
+export interface ProductVariant {
+  id: string; // VAR-01
+  sku?: string;
+  label: string; // e.g. "3x50m - Verde 80%"
+  size?: string; // e.g. "3x50m"
+  color?: string; // e.g. "Verde"
+  spec?: string; // e.g. "80% · 120g/m²"
+  indicativePrice: number;
+  currency?: CurrencyType;
+  moq?: number;
+  weightKg?: number;
+  lengthCm?: number;
+  widthCm?: number;
+  heightCm?: number;
+  cbmUnit?: number;
+}
+
 export interface ProductItem {
   id: string; // PROD-0001
   namePt: string;
@@ -66,6 +83,7 @@ export interface ProductItem {
   priceUnit?: PriceUnit;
   moq?: number;
   defaultSupplierId?: string;
+  variants?: ProductVariant[];
 }
 
 export type CurrencyType = 'USD' | 'CNY' | 'MZN';
@@ -226,6 +244,8 @@ export type CommercialProposalStatus =
 export interface CommercialProposalItem {
   id: string;
   productId?: string;
+  variantId?: string;
+  variantLabel?: string;
   name: string;
   description: string;
   hsCode: string;

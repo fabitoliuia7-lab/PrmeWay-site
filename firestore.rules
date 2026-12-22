@@ -208,7 +208,7 @@ service cloud.firestore {
                'id', 'namePt', 'nameEn', 'nameCn', 'category', 'description', 'material',
                'dimensions', 'weightKg', 'hsCode', 'customsDutyRate', 'surtaxRate', 'vatRate', 'iceRate',
                'keywords', 'images', 'status', 'createdAt',
-               'indicativePrice', 'currency', 'priceUnit', 'moq', 'defaultSupplierId'
+               'indicativePrice', 'currency', 'priceUnit', 'moq', 'defaultSupplierId', 'variants'
              ]) &&
              isValidId(data.id) &&
              data.namePt is string && data.namePt.size() > 0 && data.namePt.size() <= 300 &&
@@ -245,7 +245,22 @@ service cloud.firestore {
              (!data.keys().hasAny(['currency']) || data.currency in ['USD', 'CNY', 'MZN']) &&
              (!data.keys().hasAny(['priceUnit']) || data.priceUnit in ['unidade', 'metro', 'kg', 'caixa', 'set', 'par']) &&
              (!data.keys().hasAny(['moq']) || (data.moq is number && data.moq >= 0)) &&
-             (!data.keys().hasAny(['defaultSupplierId']) || (data.defaultSupplierId is string && data.defaultSupplierId.size() <= 128));
+             (!data.keys().hasAny(['defaultSupplierId']) || (data.defaultSupplierId is string && data.defaultSupplierId.size() <= 128)) &&
+             (!data.keys().hasAny(['variants']) || (
+               data.variants is list && data.variants.size() <= 50 &&
+               (data.variants.size() == 0 || (
+                 data.variants[0] is map &&
+                 data.variants[0].keys().hasAll(['id', 'label', 'indicativePrice']) &&
+                 data.variants[0].keys().hasOnly([
+                   'id', 'sku', 'label', 'size', 'color', 'spec',
+                   'indicativePrice', 'currency', 'moq', 'weightKg',
+                   'lengthCm', 'widthCm', 'heightCm', 'cbmUnit'
+                 ]) &&
+                 data.variants[0].id is string && data.variants[0].id.size() > 0 && data.variants[0].id.size() <= 64 &&
+                 data.variants[0].label is string && data.variants[0].label.size() > 0 && data.variants[0].label.size() <= 160 &&
+                 data.variants[0].indicativePrice is number && data.variants[0].indicativePrice >= 0
+               ))
+             ));
     }
 
     function isValidSourcingRelation(data) {

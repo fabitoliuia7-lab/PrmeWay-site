@@ -916,6 +916,38 @@ export function sanitizeProductForFirestore(p: ProductItem): ProductItem {
     priceUnit: p.priceUnit && allowedUnits.includes(p.priceUnit) ? p.priceUnit : 'unidade',
     moq: p.moq !== undefined ? Math.max(0, Number(p.moq) || 0) : undefined,
     defaultSupplierId: p.defaultSupplierId ? clampString(p.defaultSupplierId, 128) : undefined,
+    variants: Array.isArray(p.variants) && p.variants.length > 0
+      ? p.variants
+          .filter(v => v && typeof v === 'object')
+          .slice(0, 50)
+          .map((v, idx) => {
+            const size = clampString(v.size, 80);
+            const color = clampString(v.color, 80);
+            const spec = clampString(v.spec, 120);
+            const fallbackLabel = [size, color, spec].filter(Boolean).join(' · ') || `Variante ${idx + 1}`;
+            const label = clampString((v.label || '').trim() || fallbackLabel, 160);
+            const lengthCm = v.lengthCm !== undefined ? Math.max(0, Number(v.lengthCm) || 0) : undefined;
+            const widthCm = v.widthCm !== undefined ? Math.max(0, Number(v.widthCm) || 0) : undefined;
+            const heightCm = v.heightCm !== undefined ? Math.max(0, Number(v.heightCm) || 0) : undefined;
+            const cbmUnit = v.cbmUnit !== undefined ? Math.max(0, Number(v.cbmUnit) || 0) : undefined;
+            return stripUndefined({
+              id: clampString(v.id || `VAR-${String(idx + 1).padStart(2, '0')}`, 64),
+              sku: v.sku ? clampString(v.sku, 64) : undefined,
+              label,
+              size: size || undefined,
+              color: color || undefined,
+              spec: spec || undefined,
+              indicativePrice: Math.max(0, Number(v.indicativePrice) || 0),
+              currency: v.currency && allowedCurrencies.includes(v.currency) ? v.currency : undefined,
+              moq: v.moq !== undefined ? Math.max(0, Number(v.moq) || 0) : undefined,
+              weightKg: v.weightKg !== undefined ? Math.max(0, Number(v.weightKg) || 0) : undefined,
+              lengthCm,
+              widthCm,
+              heightCm,
+              cbmUnit,
+            });
+          })
+      : [],
   });
 }
 
@@ -1059,6 +1091,8 @@ export function sanitizeProposalForFirestore(p: CommercialProposal): CommercialP
     stripUndefined({
       id: clampString(item.id || `ITEM-${idx + 1}`, 64),
       productId: item.productId ? clampString(item.productId, 128) : undefined,
+      variantId: item.variantId ? clampString(item.variantId, 64) : undefined,
+      variantLabel: item.variantLabel ? clampString(item.variantLabel, 160) : undefined,
       name: clampString(item.name || 'Produto', 300),
       description: clampString(item.description, 1000),
       hsCode: clampString(item.hsCode, 32),

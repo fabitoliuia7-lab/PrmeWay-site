@@ -27,6 +27,7 @@ import type {
   CrmClientSummary,
   IncotermType,
   ProductItem,
+  ProductVariant,
   ProductSupplierRelation,
   SourcingClient,
   SourcingSettings,
@@ -149,6 +150,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
   const [previewProposal, setPreviewProposal] = useState<CommercialProposal | null>(null);
   const [poProposal, setPoProposal] = useState<CommercialProposal | null>(null);
   const [selectedCatalogProductId, setSelectedCatalogProductId] = useState('');
+  const [selectedCatalogVariantId, setSelectedCatalogVariantId] = useState('');
   const [convertingProposalId, setConvertingProposalId] = useState<string | null>(null);
 
   const defaultExchangeRate = settings.exchangeRates.USD_MZN || settings.exchangeRates.USD_TO_MZN || 64;
@@ -223,6 +225,8 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
         ? p.items.map(it => ({
             id: it.id,
             productId: it.productId,
+            variantId: it.variantId,
+            variantLabel: it.variantLabel,
             name: it.name,
             description: it.description,
             hsCode: it.hsCode,
@@ -415,55 +419,95 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
     }));
   };
 
-  const handleAddCatalogProduct = () => {
-    if (!selectedCatalogProductId) {
-      toastWarning('Seleccione um produto do catálogo para adicionar.');
-      return;
-    }
-    const product = products.find(p => p.id === selectedCatalogProductId);
-    if (!product) return;
+  const selectedCatalogProduct = useMemo(
+    () => products.find(p => p.id === selectedCatalogProductId) || null,
+    [products, selectedCatalogProductId]
+  );
 
-    // Best price from relations or indicativePrice, converted to USD
+  const convertPriceToUsd = (amount: number, currency?: string): number => {
+    const val = Number(amount) || 0;
+    if (currency === 'CNY') return Number((val / cnyRate).toFixed(2));
+    if (currency === 'MZN') {
+      return Number((val / (form.exchangeRateUsdMzn || defaultExchangeRate)).toFixed(2));
+    }
+    return val;
+  };
+
+  const buildProposalItemFromCatalog = (
+    product: ProductItem,
+    variant?: ProductVariant
+  ): ProposalDraftItem => {
     const prodRels = relations.filter(r => r.productId === product.id);
     const bestRel =
       prodRels.length > 0
         ? [...prodRels].sort((a, b) => a.indicativePrice - b.indicativePrice)[0]
         : undefined;
 
-    let priceUSD = product.indicativePrice || bestRel?.indicativePrice || 0;
-    const curr = bestRel?.currency || product.currency || 'USD';
-    if (curr === 'CNY') {
-      priceUSD = Number((priceUSD / cnyRate).toFixed(2));
-    } else if (curr === 'MZN') {
-      priceUSD = Number((priceUSD / (form.exchangeRateUsdMzn || defaultExchangeRate)).toFixed(2));
-    }
+    const rawPrice = variant
+      ? variant.indicativePrice
+      : product.indicativePrice || bestRel?.indicativePrice || 0;
+    const curr = variant?.currency || bestRel?.currency || product.currency || 'USD';
+    const priceUSD = convertPriceToUsd(rawPrice, curr);
 
-    const newItem: ProposalDraftItem = {
+    const specParts = [
+      variant?.sku ? `SKU: ${variant.sku}` : '',
+      variant?.spec || '',
+      product.description || product.material || '',
+    ].filter(Boolean);
+
+    return {
       id: `ITEM-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
       productId: product.id,
-      name: product.namePt,
-      description: product.description || product.material || '',
+      ...(variant ? { variantId: variant.id, variantLabel: variant.label } : {}),
+      name: variant ? `${product.namePt} — ${variant.label}` : product.namePt,
+      description: specParts.join(' · '),
       hsCode: product.hsCode || '',
       unit: bestRel?.priceUnit || product.priceUnit || 'unidade',
-      quantity: bestRel?.moq || product.moq || 1,
+      quantity: variant?.moq || bestRel?.moq || product.moq || 1,
       unitPriceUSD: priceUSD,
-      cbmUnit: product.dimensions?.cbmUnit || 0.05,
-      weightKg: product.weightKg || 1,
+      cbmUnit: (variant?.cbmUnit && variant.cbmUnit > 0 ? variant.cbmUnit : product.dimensions?.cbmUnit) || 0.05,
+      weightKg: (variant?.weightKg && variant.weightKg > 0 ? variant.weightKg : product.weightKg) || 1,
       customsDutyRate: product.customsDutyRate ?? 20,
       surtaxRate: product.surtaxRate ?? 0,
       iceRate: product.iceRate ?? 0,
       vatRate: product.vatRate ?? 16,
     };
+  };
+
+  const handleAddCatalogProduct = () => {
+    if (!selectedCatalogProduct) {
+      toastWarning('Seleccione um produto do catálogo para adicionar.');
+      return;
+    }
+
+    const productVariants = selectedCatalogProduct.variants || [];
+    let newItems: ProposalDraftItem[] = [];
+
+    if (productVariants.length > 0) {
+      if (selectedCatalogVariantId === '__ALL__') {
+        newItems = productVariants.map(v => buildProposalItemFromCatalog(selectedCatalogProduct, v));
+      } else {
+        const chosenVariant =
+          productVariants.find(v => v.id === selectedCatalogVariantId) || productVariants[0];
+        newItems = [buildProposalItemFromCatalog(selectedCatalogProduct, chosenVariant)];
+      }
+    } else {
+      newItems = [buildProposalItemFromCatalog(selectedCatalogProduct)];
+    }
 
     setForm(prev => {
       const hasOnlyBlankRow =
         prev.items.length === 1 && !prev.items[0].name.trim() && prev.items[0].unitPriceUSD === 0;
       return {
         ...prev,
-        items: hasOnlyBlankRow ? [newItem] : [...prev.items, newItem],
+        items: hasOnlyBlankRow ? newItems : [...prev.items, ...newItems],
       };
     });
+    if (newItems.length > 1) {
+      toastSuccess(`${newItems.length} variantes de "${selectedCatalogProduct.namePt}" adicionadas à proposta.`);
+    }
     setSelectedCatalogProductId('');
+    setSelectedCatalogVariantId('');
   };
 
   const handleUpdateItem = <K extends keyof ProposalDraftItem>(
@@ -1158,20 +1202,50 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
                   <div className="flex flex-wrap items-center gap-2">
                     <select
                       value={selectedCatalogProductId}
-                      onChange={e => setSelectedCatalogProductId(e.target.value)}
+                      onChange={e => {
+                        const pid = e.target.value;
+                        setSelectedCatalogProductId(pid);
+                        const prod = products.find(p => p.id === pid);
+                        setSelectedCatalogVariantId(prod?.variants?.[0]?.id || '');
+                      }}
                       className="px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs max-w-xs"
                     >
                       <option value="">Seleccionar produto do catálogo...</option>
                       {products.map(p => (
                         <option key={p.id} value={p.id}>
-                          {p.namePt} {p.hsCode ? `(HS ${p.hsCode})` : ''}
+                          {p.namePt}
+                          {p.variants && p.variants.length > 0 ? ` [${p.variants.length} var.]` : ''}
+                          {p.hsCode ? ` (HS ${p.hsCode})` : ''}
                         </option>
                       ))}
                     </select>
+
+                    {selectedCatalogProduct && (selectedCatalogProduct.variants?.length || 0) > 0 && (
+                      <select
+                        value={selectedCatalogVariantId}
+                        onChange={e => setSelectedCatalogVariantId(e.target.value)}
+                        className="px-3 py-1.5 bg-amber-50/70 border border-amber-300 rounded-lg text-xs font-medium text-slate-800 max-w-xs"
+                        aria-label="Seleccionar variante do produto"
+                      >
+                        {(selectedCatalogProduct.variants || []).map(v => (
+                          <option key={v.id} value={v.id}>
+                            {v.label} — {v.currency || selectedCatalogProduct.currency || 'USD'}{' '}
+                            {v.indicativePrice.toFixed(2)}
+                            {v.weightKg ? ` · ${v.weightKg}kg` : ''}
+                          </option>
+                        ))}
+                        {(selectedCatalogProduct.variants?.length || 0) > 1 && (
+                          <option value="__ALL__">
+                            + Adicionar todas as {selectedCatalogProduct.variants?.length} variantes
+                          </option>
+                        )}
+                      </select>
+                    )}
+
                     <button
                       type="button"
                       onClick={handleAddCatalogProduct}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#16263c] hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#16263c] hover:bg-slate-800 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
                     >
                       <PackagePlus size={14} />
                       <span>Adicionar do Catálogo</span>
@@ -1693,6 +1767,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
         isOpen={Boolean(poProposal)}
         onClose={() => setPoProposal(null)}
         proposal={poProposal}
+        products={products}
         suppliers={suppliers}
         contacts={contacts}
       />

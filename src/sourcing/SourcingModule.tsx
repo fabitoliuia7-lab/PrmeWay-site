@@ -21,6 +21,7 @@ import {
   Supplier, 
   SupplierContact, 
   ProductItem, 
+  ProductVariant,
   ProductSupplierRelation, 
   SourcingOrder, 
   Quotation, 
@@ -655,29 +656,44 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
   };
 
   // --- Calculator State Injection Actions ---
-  const handleSendProductToCalculator = (product: ProductItem, relation?: ProductSupplierRelation) => {
+  const handleSendProductToCalculator = (
+    product: ProductItem,
+    relation?: ProductSupplierRelation,
+    variant?: ProductVariant
+  ) => {
     let priceUSD = 10;
     let supplierName: string | undefined = undefined;
+    const cnyRate = data.settings.exchangeRates.USD_CNY || data.settings.exchangeRates.USD_TO_CNY || 7.23;
+    const mznRate = data.settings.exchangeRates.USD_MZN || data.settings.exchangeRates.USD_TO_MZN || 64;
 
-    if (relation) {
+    if (variant && variant.indicativePrice > 0) {
+      const curr = variant.currency || product.currency || 'USD';
+      if (curr === 'CNY') {
+        priceUSD = Number((variant.indicativePrice / cnyRate).toFixed(2));
+      } else if (curr === 'MZN') {
+        priceUSD = Number((variant.indicativePrice / mznRate).toFixed(2));
+      } else {
+        priceUSD = variant.indicativePrice;
+      }
+      if (product.defaultSupplierId) {
+        const supp = data.suppliers.find(s => s.id === product.defaultSupplierId);
+        supplierName = supp?.companyName;
+      }
+    } else if (relation) {
       if (relation.currency === 'USD') {
         priceUSD = relation.indicativePrice;
       } else if (relation.currency === 'CNY') {
-        const rate = data.settings.exchangeRates.USD_TO_CNY || 7.23;
-        priceUSD = Number((relation.indicativePrice / rate).toFixed(2));
+        priceUSD = Number((relation.indicativePrice / cnyRate).toFixed(2));
       } else if (relation.currency === 'MZN') {
-        const rate = data.settings.exchangeRates.USD_TO_MZN || 64;
-        priceUSD = Number((relation.indicativePrice / rate).toFixed(2));
+        priceUSD = Number((relation.indicativePrice / mznRate).toFixed(2));
       }
       const supp = data.suppliers.find(s => s.id === relation.supplierId);
       supplierName = supp?.companyName;
     } else if (product.indicativePrice && product.indicativePrice > 0) {
       if (product.currency === 'CNY') {
-        const rate = data.settings.exchangeRates.USD_TO_CNY || 7.23;
-        priceUSD = Number((product.indicativePrice / rate).toFixed(2));
+        priceUSD = Number((product.indicativePrice / cnyRate).toFixed(2));
       } else if (product.currency === 'MZN') {
-        const rate = data.settings.exchangeRates.USD_TO_MZN || 64;
-        priceUSD = Number((product.indicativePrice / rate).toFixed(2));
+        priceUSD = Number((product.indicativePrice / mznRate).toFixed(2));
       } else {
         priceUSD = product.indicativePrice;
       }
@@ -692,11 +708,11 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
       : undefined;
 
     onInjectIntoCalculator({
-      productName: product.namePt,
+      productName: variant ? `${product.namePt} — ${variant.label}` : product.namePt,
       fobPriceUSD: priceUSD,
-      quantity: relation?.moq || product.moq || 10,
-      weightKg: product.weightKg || 1,
-      cbm: product.dimensions?.cbmUnit || 0.05,
+      quantity: variant?.moq || relation?.moq || product.moq || 10,
+      weightKg: (variant?.weightKg && variant.weightKg > 0 ? variant.weightKg : product.weightKg) || 1,
+      cbm: (variant?.cbmUnit && variant.cbmUnit > 0 ? variant.cbmUnit : product.dimensions?.cbmUnit) || 0.05,
       hsCode: product.hsCode,
       customsDutyRate: product.customsDutyRate,
       surtaxRate: product.surtaxRate,
@@ -1072,6 +1088,7 @@ export const SourcingModule: React.FC<SourcingModuleProps> = ({
           <ProcurementProjectsView
             projects={procurementProjects}
             proposals={data.proposals || []}
+            products={data.products}
             clients={data.clients}
             suppliers={data.suppliers}
             contacts={data.contacts}

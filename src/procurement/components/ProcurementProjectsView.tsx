@@ -25,7 +25,7 @@ import {
   Loader2,
   ClipboardCheck,
 } from 'lucide-react';
-import type { CommercialProposal, SourcingClient, Supplier, SupplierContact } from '../../sourcing/types';
+import type { CommercialProposal, ProductItem, SourcingClient, Supplier, SupplierContact } from '../../sourcing/types';
 import { useUiFeedback } from '../../components/UiFeedbackContext';
 import {
   MODALITY_META,
@@ -64,6 +64,7 @@ import { PurchaseOrderPdfModal } from './PurchaseOrderPdfModal';
 interface ProcurementProjectsViewProps {
   projects: ProcurementProject[];
   proposals: CommercialProposal[];
+  products?: ProductItem[];
   clients: SourcingClient[];
   suppliers: Supplier[];
   contacts?: SupplierContact[];
@@ -93,6 +94,7 @@ function generateProjectCode(projects: ProcurementProject[]): string {
 export const ProcurementProjectsView: React.FC<ProcurementProjectsViewProps> = ({
   projects,
   proposals,
+  products = [],
   clients,
   suppliers,
   contacts = [],
@@ -863,6 +865,7 @@ export const ProcurementProjectsView: React.FC<ProcurementProjectsViewProps> = (
           onClose={() => setShowPoModal(false)}
           project={draftProject}
           proposal={proposals.find((p) => p.id === draftProject.proposalId) || null}
+          products={products}
           suppliers={suppliers}
           contacts={contacts}
         />
